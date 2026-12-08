@@ -12,6 +12,10 @@
       ]
     },
     "horasMinimas": 4,
+    "inauguracion": {
+      "horas": 24,
+      "afluenciaMinima": 0.8
+    },
     "personal": {
       "fraccion": 0.2,
       "recargoSieteDias": 0.4

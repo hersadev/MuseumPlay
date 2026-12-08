@@ -10,21 +10,40 @@ export const HORA = 3600e3;
 export const DIAS_SEMANA = [1, 2, 3, 4, 5, 6, 0]; // de lunes a domingo, como se muestran
 const FIN_DE_SEMANA = [6, 0];
 
-/** Horario que trae una partida nueva: de 10:00 a 20:00, cerrado los lunes. */
-export function horarioInicial(c) {
-  const { abre, cierra, cerrado } = c.eq.horario.porDefecto;
-  return { abre, cierra, cerrado: [...cerrado] };
+/**
+ * Horario semanal { dias: [7] } a partir de uno resumido { abre, cierra, cerrado } (el mismo
+ * horario todos los días salvo los que cierra). Si ya es semanal, devuelve una copia.
+ */
+export function semana(horario) {
+  if (Array.isArray(horario?.dias)) return { dias: horario.dias.map((d) => (d ? { abre: d.abre, cierra: d.cierra } : null)) };
+  const { abre, cierra, cerrado = [] } = horario;
+  return { dias: Array.from({ length: 7 }, (_, d) => (cerrado.includes(d) ? null : { abre, cierra })) };
 }
 
-const horarioDe = (c, p) => p.horario ?? horarioInicial(c);
+/** Horario de cada día de la semana: { abre, cierra } o null si cierra. */
+const dias = (c, p) => (p.horario?.dias ?? semana(c.eq.horario.porDefecto).dias);
+export const horarioDelDia = (c, p, dia) => dias(c, p)[dia];
+
+// ── Jornada de inauguración ───────────────────────────────────────────
+
+/** Empieza la inauguración: durante unas horas el museo abre sin horario y vienen curiosos a cualquier hora. */
+export function inaugurar(c, p, ahora) {
+  p.inauguracion = new Date(ahora + c.eq.horario.inauguracion.horas * HORA).toISOString();
+}
+
+/** ¿Está el museo en su jornada de inauguración? */
+export const enInauguracion = (p, fecha) => Boolean(p.inauguracion) && new Date(fecha).getTime() < Date.parse(p.inauguracion);
+
+/** ¿Abriría ese momento según el horario de ese día (sin contar la inauguración)? */
+function abiertoSegunHorario(c, p, fecha) {
+  const f = new Date(fecha);
+  const hoy = horarioDelDia(c, p, f.getDay());
+  const h = f.getHours();
+  return Boolean(hoy) && h >= hoy.abre && h < hoy.cierra;
+}
 
 /** ¿Está abierto el museo en ese momento? */
-export function abierto(c, p, fecha) {
-  const f = new Date(fecha);
-  const { abre, cierra, cerrado } = horarioDe(c, p);
-  const h = f.getHours();
-  return !cerrado.includes(f.getDay()) && h >= abre && h < cierra;
-}
+export const abierto = (c, p, fecha) => enInauguracion(p, fecha) || abiertoSegunHorario(c, p, fecha);
 
 /** Gente que llega en esa hora y ese día, relativa a una hora normal (1). Sin horario, a cualquier hora. */
 export function afluenciaBruta(c, fecha) {
@@ -33,8 +52,12 @@ export function afluenciaBruta(c, fecha) {
   return porHora[f.getHours()] * porDia[f.getDay()];
 }
 
-/** Afluencia con el museo abierto, o 0 si está cerrado. */
-export const afluencia = (c, p, fecha) => (abierto(c, p, fecha) ? afluenciaBruta(c, fecha) : 0);
+/** Afluencia con el museo abierto, o 0 si está cerrado. En la inauguración viene gente hasta de noche. */
+export function afluencia(c, p, fecha) {
+  if (!abierto(c, p, fecha)) return 0;
+  const bruta = afluenciaBruta(c, fecha);
+  return enInauguracion(p, fecha) ? Math.max(bruta, c.eq.horario.inauguracion.afluenciaMinima) : bruta;
+}
 
 /**
  * Recorre un tramo de reloj hora a hora y suma:
@@ -49,28 +72,33 @@ export function recorrer(c, p, desde, hasta) {
     const f = new Date(t);
     let siguiente = new Date(f.getFullYear(), f.getMonth(), f.getDate(), f.getHours() + 1).getTime();
     if (siguiente <= t) siguiente = t + HORA; // por si un cambio de hora deja el límite atrás
+    // El fin de la inauguración también parte el tramo: antes y después cuentan distinto.
+    const finInauguracion = p.inauguracion ? Date.parse(p.inauguracion) : Infinity;
+    if (finInauguracion > t) siguiente = Math.min(siguiente, finInauguracion);
     const fin = Math.min(siguiente, hasta);
     if (abierto(c, p, f)) {
       const horas = (fin - t) / HORA;
       abiertas += horas;
-      efectivas += horas * afluenciaBruta(c, f);
+      efectivas += horas * afluencia(c, p, f);
     }
     t = fin;
   }
   return { abiertas, efectivas };
 }
 
-/** Horas que abre el museo cada día que abre. */
-export const horasAlDia = (c, p) => horarioDe(c, p).cierra - horarioDe(c, p).abre;
+const diasAbiertos = (c, p) => dias(c, p).filter(Boolean);
 
 /** Horas que abre a la semana. */
-export const horasSemana = (c, p) => horasAlDia(c, p) * (7 - horarioDe(c, p).cerrado.length);
+export const horasSemana = (c, p) => diasAbiertos(c, p).reduce((s, d) => s + d.cierra - d.abre, 0);
+
+/** Horas que abre de media cada día que abre. */
+export const horasAlDia = (c, p) => horasSemana(c, p) / Math.max(1, diasAbiertos(c, p).length);
 
 /** Días de fin de semana en que cierra (para las quejas). */
-export const findeCerrado = (c, p) => FIN_DE_SEMANA.filter((d) => horarioDe(c, p).cerrado.includes(d));
+export const findeCerrado = (c, p) => FIN_DE_SEMANA.filter((d) => !horarioDelDia(c, p, d));
 
 /** Abrir los siete días obliga a contratar un turno más. */
-export const sinDescanso = (c, p) => horarioDe(c, p).cerrado.length === 0;
+export const sinDescanso = (c, p) => diasAbiertos(c, p).length === 7;
 
 /**
  * Qué le parece el horario al público, de 0 a 1: sobre todo que abra el fin de semana,
@@ -83,30 +111,49 @@ export function factorHorario(c, p) {
   return pesoFinde * finde + (1 - pesoFinde) * horas;
 }
 
-/** Comprueba y aplica un horario nuevo. */
-export function cambiarHorario(c, p, { abre, cierra, cerrado }) {
+/**
+ * Comprueba y aplica un horario nuevo: siete días (0 = domingo), cada uno { abre, cierra } o null
+ * si cierra. Cada día abierto tiene que abrir al menos horasMinimas seguidas. Si algo no vale, no cambia nada.
+ */
+export function cambiarHorario(c, p, nuevos) {
   const minimo = c.eq.horario.horasMinimas;
-  abre = Number(abre);
-  cierra = Number(cierra);
-  const dias = [...new Set((cerrado ?? []).map(Number))];
-  if (!Number.isInteger(abre) || !Number.isInteger(cierra) || abre < 0 || cierra > 24) return { ok: false, motivo: 'horario_no_valido' };
-  if (cierra - abre < minimo) return { ok: false, motivo: 'horario_corto' };
-  if (dias.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) return { ok: false, motivo: 'horario_no_valido' };
-  if (dias.length >= 7) return { ok: false, motivo: 'horario_sin_dias' };
-  p.horario = { abre, cierra, cerrado: dias.sort() };
+  if (!Array.isArray(nuevos) || nuevos.length !== 7) return { ok: false, motivo: 'horario_no_valido' };
+  const limpios = [];
+  for (let d = 0; d < 7; d++) {
+    if (!nuevos[d]) {
+      limpios.push(null);
+      continue;
+    }
+    const abre = Number(nuevos[d].abre);
+    const cierra = Number(nuevos[d].cierra);
+    if (!Number.isInteger(abre) || !Number.isInteger(cierra) || abre < 0 || cierra > 24) return { ok: false, motivo: 'horario_no_valido' };
+    if (cierra - abre < minimo) return { ok: false, motivo: 'horario_corto', dia: d };
+    limpios.push({ abre, cierra });
+  }
+  if (!limpios.some(Boolean)) return { ok: false, motivo: 'horario_sin_dias' };
+  p.horario = { dias: limpios };
   return { ok: true };
 }
 
 /**
  * Próxima vez que el museo cambia de estado (abre o cierra), buscando hasta una semana.
- * Devuelve { abierto, cambio } con cambio en milisegundos (null si no cambia nunca).
+ * Devuelve { abierto, cambio, inauguracion } con cambio en milisegundos (null si no cambia nunca).
+ * Durante la inauguración, el cambio es su final (o el cierre de ese día, si a esa hora toca abrir).
  */
 export function proximoCambio(c, p, ahora) {
-  const estado = abierto(c, p, ahora);
-  const f = new Date(ahora);
+  if (enInauguracion(p, ahora)) {
+    const fin = Date.parse(p.inauguracion);
+    if (!abiertoSegunHorario(c, p, fin)) return { abierto: true, cambio: fin, inauguracion: true };
+    return { ...buscarCambio(c, p, fin, true), inauguracion: true };
+  }
+  return { ...buscarCambio(c, p, ahora, abierto(c, p, ahora)), inauguracion: false };
+}
+
+function buscarCambio(c, p, desde, estado) {
+  const f = new Date(desde);
   for (let i = 1; i <= 24 * 8; i++) {
     const t = new Date(f.getFullYear(), f.getMonth(), f.getDate(), f.getHours() + i).getTime();
-    if (abierto(c, p, t) !== estado) return { abierto: estado, cambio: t };
+    if (abiertoSegunHorario(c, p, t) !== estado) return { abierto: estado, cambio: t };
   }
   return { abierto: estado, cambio: null };
 }

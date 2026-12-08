@@ -682,36 +682,54 @@ img {
 }
 
 .horario-form {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.75rem;
   margin: 0.5rem 0 0.75rem;
 }
 
 .horario-form select {
-  min-height: 2.75rem;
-  padding: 0.4rem 0.6rem;
+  min-width: 0;
+  min-height: 2.5rem;
+  padding: 0.3rem 0.4rem;
   border: 1px solid var(--borde);
   border-radius: 0.6rem;
   background: #fff;
   font: inherit;
-  font-size: 1rem;
+  font-size: 1rem; /* 16 px: iOS no hace zoom al enfocar */
+  font-variant-numeric: tabular-nums;
   color: var(--tinta);
 }
 
-.dias {
-  grid-column: 1 / -1;
+.horario-semana {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 0.4rem;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
-.dias legend {
-  margin-bottom: 0.35rem;
+.horario-semana legend {
+  margin-bottom: 0.4rem;
   font-size: 0.9rem;
+}
+
+/* Una fila por día: [L] [10:00] – [20:00] 10 h */
+.horario-dia {
+  display: grid;
+  grid-template-columns: 2.6rem minmax(0, 1fr) auto minmax(0, 1fr) 4rem;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.horario-dia.cerrado select,
+.horario-dia.cerrado > span[aria-hidden] {
+  opacity: 0.4;
+}
+
+.horario-horas {
+  font-size: 0.85rem;
+  color: var(--tinta-suave);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
 }
 
 .dia {

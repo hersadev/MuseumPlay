@@ -186,7 +186,7 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
     const ahora = Date.now();
     const abierto = H.abierto(c, p, ahora);
     if (abierto !== momento.abierto) pendienteDibujo = true;
-    momento = { abierto, luz: H.luz(ahora), publico: H.publico(c, ahora) };
+    momento = { abierto, luz: H.luz(ahora), publico: H.publico(c, ahora), inauguracion: H.enInauguracion(p, ahora) };
     ultimoMomento = reloj;
   }
 
@@ -641,7 +641,7 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
     dibujarVestibulo();
     disposicion.salas.forEach(dibujarSala);
     dibujarVentanas();
-    if (evento) dibujarBanderines();
+    if (evento || momento.inauguracion) dibujarBanderines(); // también el día de la inauguración
     disposicion.marcos.forEach(dibujarMarco);
     dibujarSuelo();
     const ordenados = [...visitantes].sort((a, b) => a.y - b.y);

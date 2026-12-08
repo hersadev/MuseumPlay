@@ -179,7 +179,7 @@ test('las entradas no bajan de cero si el personal cuesta más de lo que entra',
   const p = partidaNueva();
   J.abrirSala(c, p, 'antiguedad');
   p.obras.a = { nivel: 1, sala: 'antiguedad' };
-  p.horario = { abre: 0, cierra: 24, cerrado: [] };
+  p.horario = { dias: Array(7).fill({ abre: 0, cierra: 24 }) };
   const madrugada = new Date(2026, 11, 8, 3).getTime(); // a las 3 apenas viene nadie
   const ganado = J.avanzar(c, p, madrugada, madrugada + 3600e3);
   assert.ok(ganado.entradas.signo < 0);

@@ -96,3 +96,15 @@ test('no recurre al respaldo si la partida es de una versión futura', () => {
   almacen.setItem('mimuseo:partida:respaldo', serializar(partidaNueva()));
   assert.throws(() => cargar(almacen), (e) => e.codigo === 'version_futura');
 });
+
+test('las partidas v1 y v2 pasan a horario por día, sin inauguración', () => {
+  const lunesCerrado = Array.from({ length: 7 }, (_, d) => (d === 1 ? null : { abre: 10, cierra: 20 }));
+  const v1 = migrar({ v: 1, entradas: 5, estadisticas: { visitantes: 3 } });
+  assert.equal(v1.v, VERSION_GUARDADO);
+  assert.deepEqual(v1.horario.dias, lunesCerrado);
+  assert.equal(v1.inauguracion, null);
+  const v2 = migrar({ v: 2, horario: { abre: 9, cierra: 21, cerrado: [0, 1] } });
+  assert.equal(v2.horario.dias[0], null);
+  assert.equal(v2.horario.dias[1], null);
+  assert.deepEqual(v2.horario.dias[3], { abre: 9, cierra: 21 });
+});

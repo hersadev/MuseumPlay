@@ -278,6 +278,12 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
       if (resultado(J.pintarSala(c, partida(), sala, color || null))) cerrarHoja();
     },
     mejorar: ({ tipo }) => resultado(J.comprarMejora(c, partida(), tipo)),
+    // Copia el horario del primer día abierto (de lunes a domingo) a todos los días abiertos.
+    'horario-igualar': () => {
+      const { dias } = partida().horario;
+      const modelo = dias[H.DIAS_SEMANA.find((d) => dias[d])];
+      aplicarHorario(dias.map((d) => (d ? { ...modelo } : null)));
+    },
     filtrar: ({ sala }) => {
       ui.filtro = sala;
       pintarVista();
@@ -341,6 +347,7 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
       const p = partida();
       J.renombrarMuseo(p, datos.nombre);
       J.abrirSala(c, p, datos.sala);
+      H.inaugurar(c, p, Date.now());
       guardar();
       cerrarHoja();
       pintarTodo();
@@ -348,18 +355,26 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
     }
   });
 
+  /** Aplica un horario de siete días (0 = domingo; null si cierra) y avisa si no vale. */
+  function aplicarHorario(dias) {
+    const r = H.cambiarHorario(c, partida(), dias);
+    if (r.ok) resultado(r, t('aviso.horario'));
+    else {
+      avisar(r.motivo === 'horario_corto'
+        ? t('error.horarioCorto', { dia: t(`dia.${r.dia}`), n: c.eq.horario.horasMinimas })
+        : t(MOTIVOS[r.motivo] ?? 'error.generico'));
+      pintarVista(); // vuelve a mostrar el horario que sigue vigente
+    }
+  }
+
   // El horario se aplica en cuanto se toca un desplegable o un día.
   document.addEventListener('change', (e) => {
     const form = e.target.closest('[data-formulario="horario"]');
     if (!form) return;
     const datos = new FormData(form);
-    const cerrado = H.DIAS_SEMANA.filter((d) => !datos.has(`abre-${d}`));
-    const r = H.cambiarHorario(c, partida(), { abre: datos.get('abre'), cierra: datos.get('cierra'), cerrado });
-    if (r.ok) resultado(r, t('aviso.horario'));
-    else {
-      avisar(r.motivo === 'horario_corto' ? t('error.horarioCorto', { n: c.eq.horario.horasMinimas }) : t(MOTIVOS[r.motivo] ?? 'error.generico'));
-      pintarVista(); // vuelve a mostrar el horario que sigue vigente
-    }
+    aplicarHorario(Array.from({ length: 7 }, (_, d) => (datos.has(`abierto-${d}`)
+      ? { abre: datos.get(`abre-${d}`), cierra: datos.get(`cierra-${d}`) }
+      : null)));
   });
 
   function cambiarPestana(nombre) {

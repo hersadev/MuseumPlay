@@ -50,7 +50,7 @@ export function cabecera(c, p, ahora = Date.now()) {
     estado: estadoHorario(c, p, ahora),
     // Abierto, los ritmos de ahora (la hora de cierre va en el título); cerrado, cuándo abre.
     ritmos: abierto
-      ? t('cabecera.ritmos', {
+      ? t(H.enInauguracion(p, ahora) ? 'cabecera.ritmosInauguracion' : 'cabecera.ritmos', {
         visitantes: ritmo(J.visitantesAhora(c, p, ahora)),
         entradas: conSignoRitmo(J.ingresosAhora(c, p, ahora)),
       })
@@ -62,20 +62,27 @@ export function cabecera(c, p, ahora = Date.now()) {
 
 const conSignoRitmo = (x) => (x < 0 ? `−${ritmo(-x)}` : `+${ritmo(x)}`);
 const horaTexto = (h) => `${String(h % 24).padStart(2, '0')}:00`;
+const dosCifras = (n) => String(n).padStart(2, '0');
 
-/** «Abierto hasta las 20:00» o «Cerrado · abre mañana a las 10:00». */
-export function estadoHorario(c, p, ahora = Date.now()) {
-  const { abierto, cambio } = H.proximoCambio(c, p, ahora);
-  if (cambio === null) return t('cabecera.siempre');
-  const f = new Date(cambio);
-  const hora = horaTexto(f.getHours());
-  if (abierto) return t('cabecera.abierto', { hora });
+/** «hoy a las 10:00», «mañana a las 21:14» o «el martes a las 10:00». */
+function cuandoTexto(ms, ahora) {
+  const f = new Date(ms);
   const hoy = new Date(ahora);
+  const hora = `${dosCifras(f.getHours())}:${dosCifras(f.getMinutes())}`;
   const dias = Math.round((new Date(f.getFullYear(), f.getMonth(), f.getDate()) - new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate())) / 864e5);
-  const cuando = dias === 0 ? t('cuando.hoy', { hora })
-    : dias === 1 ? t('cuando.manana', { hora })
-      : t('cuando.dia', { dia: t(`dia.${f.getDay()}`), hora });
-  return t('cabecera.cerrado', { cuando });
+  if (dias === 0) return t('cuando.hoy', { hora });
+  if (dias === 1) return t('cuando.manana', { hora });
+  return t('cuando.dia', { dia: t(`dia.${f.getDay()}`), hora });
+}
+
+/** «Abierto hasta las 20:00», «Cerrado · abre mañana a las 10:00» o, el primer día, la inauguración. */
+export function estadoHorario(c, p, ahora = Date.now()) {
+  const { abierto, cambio, inauguracion } = H.proximoCambio(c, p, ahora);
+  if (cambio === null) return t('cabecera.siempre');
+  // En la inauguración se dice cuándo termina, aunque ese día el horario siga abierto después.
+  if (inauguracion) return t('cabecera.inauguracion', { cuando: cuandoTexto(Date.parse(p.inauguracion), ahora) });
+  if (abierto) return t('cabecera.abierto', { hora: horaTexto(new Date(cambio).getHours()) });
+  return t('cabecera.cerrado', { cuando: cuandoTexto(cambio, ahora) });
 }
 
 /** «★★★★☆» redondeando a la estrella más cercana. */
@@ -257,30 +264,40 @@ function tiraAfluencia(c, p, ahora) {
   </figure>`;
 }
 
+/** Una fila por día: si abre, y a qué hora abre y cierra. Los días cerrados guardan unas horas por si se vuelven a abrir. */
 function bloqueHorario(c, p, ahora) {
-  const { abre, cierra, cerrado } = p.horario;
+  const porDefecto = c.eq.horario.porDefecto;
   const opciones = (desde, hasta, actual) => Array.from({ length: hasta - desde + 1 }, (_, i) => desde + i)
-    .map((h) => `<option value="${h}" ${h === actual ? 'selected' : ''}>${horaTexto(h)}</option>`).join('');
-  const dias = H.DIAS_SEMANA.map((d) => `<label class="dia" title="${esc(t(`dia.${d}`))}">
-      <input type="checkbox" name="abre-${d}" ${cerrado.includes(d) ? '' : 'checked'}>
-      <span aria-hidden="true">${esc(t(`diaCorto.${d}`))}</span><span class="solo-lector">${esc(t(`dia.${d}`))}</span>
-    </label>`).join('');
+    .map((h) => `<option value="${h}" ${h === actual ? 'selected' : ''}>${h === 24 ? '24:00' : horaTexto(h)}</option>`).join('');
+  const filas = H.DIAS_SEMANA.map((d) => {
+    const hoy = p.horario.dias[d];
+    const { abre, cierra } = hoy ?? porDefecto;
+    const nombre = t(`dia.${d}`);
+    return `<div class="horario-dia${hoy ? '' : ' cerrado'}">
+      <label class="dia" title="${esc(nombre)}">
+        <input type="checkbox" name="abierto-${d}" ${hoy ? 'checked' : ''}>
+        <span aria-hidden="true">${esc(t(`diaCorto.${d}`))}</span><span class="solo-lector">${esc(t('horario.abreElDia', { dia: nombre }))}</span>
+      </label>
+      <select name="abre-${d}" aria-label="${esc(t('horario.abreDia', { dia: nombre }))}">${opciones(0, 23, abre)}</select>
+      <span aria-hidden="true">–</span>
+      <select name="cierra-${d}" aria-label="${esc(t('horario.cierraDia', { dia: nombre }))}">${opciones(1, 24, cierra)}</select>
+      <span class="horario-horas">${esc(hoy ? t('horario.horasDia', { h: cierra - abre }) : t('horario.cerradoDia'))}</span>
+    </div>`;
+  }).join('');
+  const modelo = H.DIAS_SEMANA.find((d) => p.horario.dias[d]);
   const { recargoSieteDias } = c.eq.horario.personal;
   return `<section class="bloque horario">
     <h2>${esc(t('horario.titulo'))}</h2>
-    <p class="nota">${esc(estadoHorario(c, p, ahora))}</p>
+    ${H.enInauguracion(p, ahora)
+      ? `<p class="programacion programacion-exito">🎉 ${esc(t('horario.inauguracion', { cuando: cuandoTexto(Date.parse(p.inauguracion), ahora) }))}</p>`
+      : `<p class="nota">${esc(estadoHorario(c, p, ahora))}</p>`}
     <form class="horario-form" data-formulario="horario">
-      <label class="etiqueta-campo">${esc(t('horario.abre'))}
-        <select name="abre">${opciones(0, 23, abre)}</select>
-      </label>
-      <label class="etiqueta-campo">${esc(t('horario.cierra'))}
-        <select name="cierra">${opciones(1, 24, cierra).replace('>00:00<', '>24:00<')}</select>
-      </label>
-      <fieldset class="dias">
+      <fieldset class="horario-semana">
         <legend>${esc(t('horario.dias'))}</legend>
-        ${dias}
+        ${filas}
       </fieldset>
     </form>
+    <button class="boton boton-secundario" type="button" data-accion="horario-igualar">${esc(t('horario.igualar', { dia: t(`dia.${modelo}`) }))}</button>
     <p>${esc(t('horario.resumen', { h: H.horasSemana(c, p) }))}
       ${esc(t('horario.personal', { coste: ritmo(J.costePersonalHora(c, p)) }))}</p>
     ${H.sinDescanso(c, p) ? `<p class="nota">${esc(t('horario.recargo', { pct: Math.round(recargoSieteDias * 100) }))}</p>` : ''}
@@ -398,7 +415,7 @@ export function hojaBienvenida(c) {
   return `
     <h2>${esc(t('bienvenida.titulo'))}</h2>
     <p>${esc(t('bienvenida.texto'))}</p>
-    <p class="nota">${esc(t('bienvenida.horario'))}</p>
+    <p class="nota">${esc(t('bienvenida.horario', { horas: c.eq.horario.inauguracion.horas }))}</p>
     <form class="pila-form" data-formulario="empezar">
       <label class="etiqueta-campo">${esc(t('bienvenida.nombre'))}
         <input name="nombre" maxlength="40" placeholder="${esc(t('bienvenida.nombreEjemplo'))}" required>

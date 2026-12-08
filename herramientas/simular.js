@@ -5,7 +5,8 @@
 //
 // El jugador es voraz: compra siempre lo que más ingresos por hora da por cada entrada
 // que cuesta, y si no le llega, espera a poder pagarlo. Al volver cobra la ausencia (con tope).
-// El reloj es un calendario real (empieza un lunes) y el museo mantiene el horario inicial.
+// El reloj es un calendario real (empieza un lunes) y el museo mantiene el horario inicial,
+// tras la jornada de inauguración.
 // Acepta todas las propuestas del dinamizador y cancela las que no cuajan si aún les queda
 // más de un día. El azar va con semilla para que dos ejecuciones den lo mismo.
 
@@ -16,6 +17,7 @@ import { Gran, formatear } from '../js/numeros.js';
 import { partidaNueva } from '../js/estado.js';
 import * as J from '../js/juego.js';
 import * as D from '../js/dinamizador.js';
+import * as H from '../js/horario.js';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const leer = (f) => JSON.parse(readFileSync(join(raiz, 'data', f), 'utf8'));
@@ -59,6 +61,7 @@ function atenderDinamizador() {
 
 const p = partidaNueva(new Date(INICIO), { entradasIniciales: c.eq.entradasIniciales, horario: c.eq.horario.porDefecto });
 J.abrirSala(c, p, c.listaSalas[3].id); // empieza por el Siglo de Oro, como haría mucha gente
+H.inaugurar(c, p, INICIO);
 
 const clonar = (x) => ({
   ...structuredClone({ ...x, entradas: null, estadisticas: null }),

@@ -8,8 +8,9 @@
 // Nunca borres migraciones antiguas: alguien puede volver tras meses sin jugar.
 
 import { Gran } from './numeros.js';
+import { semana } from './horario.js';
 
-export const VERSION_GUARDADO = 2;
+export const VERSION_GUARDADO = 3;
 
 const CLAVE = 'mimuseo:partida';
 /** De 10:00 a 20:00, cerrado los lunes (0 = domingo … 6 = sábado). Igual que horario.porDefecto. */
@@ -25,6 +26,8 @@ export const MIGRACIONES = {
     estadisticas: { ...p.estadisticas, gastosPersonal: p.estadisticas?.gastosPersonal ?? 0 },
     v: 2,
   }),
+  // v3: el horario va por día de la semana, y las partidas nuevas empiezan con una jornada de inauguración.
+  2: (p) => ({ ...p, horario: semana(p.horario ?? HORARIO_INICIAL), inauguracion: p.inauguracion ?? null, v: 3 }),
 };
 
 export class ErrorPartida extends Error {
@@ -36,7 +39,7 @@ export class ErrorPartida extends Error {
 }
 
 /**
- * Formato de la partida (v2):
+ * Formato de la partida (v3):
  *   museo.nombre                 nombre que elige el jugador
  *   salas: [{ id, huecos, color }] salas abiertas, en el orden del recorrido que elige el jugador
  *   obras: { [id]: { nivel, sala } } obras adquiridas; sala = null si están en el almacén
@@ -44,7 +47,8 @@ export class ErrorPartida extends Error {
  *   opiniones                    libro de visitas y quejas sin leer
  *   prestigio                    puntos que suben o bajan con los eventos; cada uno da un % de visitantes
  *   programacion                 visitas del dinamizador: propuesta pendiente, evento en curso e historial
- *   horario: { abre, cierra, cerrado } horas de apertura (0–24) y días que cierra (0 = domingo)
+ *   horario.dias[0..6]           { abre, cierra } de cada día (0 = domingo … 6 = sábado), o null si cierra
+ *   inauguracion                 fin de la jornada de inauguración (abierto sin horario), o null
  */
 export function partidaNueva(ahora = new Date(), { entradasIniciales = 0, horario = HORARIO_INICIAL } = {}) {
   const iso = ahora.toISOString();
@@ -53,7 +57,8 @@ export function partidaNueva(ahora = new Date(), { entradasIniciales = 0, horari
     creada: iso,
     ultimoTick: iso,
     museo: { nombre: 'Mi Museo' },
-    horario: structuredClone(horario),
+    horario: semana(horario),
+    inauguracion: null,
     entradas: Gran.de(entradasIniciales),
     salas: [],
     obras: {},
