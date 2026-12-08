@@ -98,11 +98,25 @@ Esto no es un *clicker*: el dinero no sale de tocar un botón, sino de los visit
 - **Crecimiento gradual:** con 10 minutos de juego al día, la simulación da unos 15 visitantes/h el día 1, unos 300 el día 7 y unos 3.500 el día 30 (un museo nacional grande), con las 5 salas hacia el día 40.
 - **Sin taquilla manual:** no hay botón para «atender» visitantes. Lo que cuenta es qué obras se compran, dónde se cuelgan y cómo se cuida al público.
 
+### Horario y afluencia
+
+El museo vive en la hora real del dispositivo.
+
+- **Horario a elegir:** hora de apertura y de cierre (al menos 4 h seguidas) y días de cierre. De inicio, de 10:00 a 20:00 con cierre los lunes, como muchos museos españoles. Se cambia en Mejoras y se aplica al momento.
+- **Fuera de horario no entra nadie,** pero la escena sigue viva: luces apagadas, la taquilla vacía y el vigilante haciendo la ronda con su linterna. La cabecera dice cuándo vuelve a abrir.
+- **El personal cuesta por hora abierta,** venga mucha o poca gente: un 20 % de lo que ingresaría el museo en una hora normal (sin contar valoración, prestigio ni eventos), así que crece con él. Abrir los 7 días obliga a contratar un turno más (+40 %). Abrir a horas con poca gente apenas compensa, y de madrugada se pierde dinero (las entradas nunca bajan de cero).
+- **Quejas por el horario:** es un factor más de la valoración (peso 0,1). Cuenta sobre todo abrir el fin de semana y, en menor medida, abrir al menos 8 h al día. Si cierras el sábado o el domingo llegan quejas al buzón («Vine el sábado y estaba cerrado»).
+- **Ausencias:** se cobran solo las horas en que el museo estuvo abierto, con la afluencia de cada hora. El tope pasa de 8 h a las últimas 24 h de reloj, es decir, un día completo de apertura.
+- **Afluencia según la hora:** poca gente a primera hora y de noche, un pico a mediodía y más por la tarde (17–19 h). Según el día, hay menos los lunes y entre semana y más el fin de semana (sábado ×1,4). Con el horario inicial, la hora media abierta ronda la afluencia 1, así que el equilibrio apenas cambia (unos 4.200 visitantes/h en una hora normal el día 30).
+- **Quién viene:** entre semana por la mañana, grupos escolares (salvo en julio y agosto); por la tarde, sobre todo adultos; el fin de semana, familias y turistas.
+- **En la escena:** más gente en hora punta; grupos escolares con su profesora y gorras iguales, familias con niños, turistas con mochila y sombrero; y por las ventanas (óculo del vestíbulo y lucernarios de las salas) se ve el día, el atardecer o la noche estrellada según la hora y el mes.
+- **En las estadísticas y en Mejoras:** estado (abierto hasta / abre a), afluencia actual, público, horas a la semana, coste del personal y una tira con la afluencia del día hora a hora.
+
 ### Lo que opinan los visitantes
 
 No a todos les gusta lo mismo, y lo dicen:
 
-- **Valoración (1–5 ★):** media ponderada de cinco factores: huecos llenos, obras en la sala de su época, servicios a la altura del público (cuanta más gente, más guías, cafetería, tienda y audioguías se esperan), variedad de épocas y obras maestras. Multiplica los visitantes: ×0,7 con 1 ★, ×1 con 3 ★ y ×1,3 con 5 ★.
+- **Valoración (1–5 ★):** media ponderada de seis factores: huecos llenos, obras en la sala de su época, servicios a la altura del público (cuanta más gente, más guías, cafetería, tienda y audioguías se esperan), variedad de épocas, obras maestras y horario. Multiplica los visitantes: ×0,7 con 1 ★, ×1 con 3 ★ y ×1,3 con 5 ★.
 - **Libro de visitas:** reseñas positivas y negativas que nacen de esos factores («Me he quedado sin palabras delante de Las Meninas», «Dos horas de visita y ni un café»). Escribe uno de cada 6 visitantes, así que un museo pequeño recibe pocas y uno grande, muchas; tras una ausencia se guardan como mucho 5.
 - **Hojas de sugerencias:** lo que más se echa en falta, con un acceso directo a cómo arreglarlo.
 - **En la escena:** bocadillos sobre los visitantes (♥, !, ☕, ☹) y un buzón en el vestíbulo que avisa de quejas nuevas.
@@ -145,7 +159,7 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 | Fase | Versión | Contenido | Pasa a la siguiente si… |
 | --- | --- | --- | --- |
 | 0 · Base técnica | — | Repo, PWA instalable, GitHub Pages, guardado local versionado, números grandes | Se instala en el móvil y abre sin conexión |
-| 1 · Núcleo jugable (España) | v0.1 | Visitantes y entradas, progreso offline con tope de 8 h, 5 salas, 60–80 obras españolas, mejoras básicas | Una semana jugando a diario sin perder la partida |
+| 1 · Núcleo jugable (España) | v0.1 | Visitantes y entradas, horario de apertura y afluencia, progreso offline del último día, 5 salas, 60–80 obras españolas, mejoras básicas | Una semana jugando a diario sin perder la partida |
 | 2 · Jugadores y sincronización | v0.2 | Códigos por invitación, menú de administrador, PIN, Apps Script, autoguardado, conflictos | La misma partida funciona en dos dispositivos y con al menos 3 jugadores invitados |
 | 3 · Hábito diario | v0.3 | Reto diario, racha, restauraciones por horas, logros, diario del director | Un mes de racha con sesiones de 5–10 minutos |
 | 4 · Sedes españolas | v0.5 | Reinicio en ciudades españolas con bonus permanente, exposiciones temporales generadas | Varias sedes completadas sin que se rompa el equilibrio |
@@ -166,7 +180,7 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 
 **Fase 1 · Núcleo jugable (España)**
 
-- [x] Bucle de visitantes y cálculo del tiempo offline (tope de 8 h)
+- [x] Bucle de visitantes y cálculo del tiempo offline (al principio con tope de 8 h; ahora, las horas abiertas de las últimas 24 h)
 - [x] 5 salas: Antigüedad e Hispania romana, Al-Ándalus y Medieval, Renacimiento, Siglo de Oro, Siglos XVIII–XIX
 - [x] Herramienta `npm run imagenes`: busca cada obra en Wikidata y trae su imagen, licencia y autor de la foto desde Wikimedia Commons
 - [x] Catálogo inicial de 80 obras de dominio público en `data/obras.json` (13–17 por sala, una legendaria en cada una), revisadas una a una, con su ficha, tipo (pintura, escultura u objeto) e imagen de Commons
@@ -181,6 +195,9 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 - [x] Ritmo realista: visitantes por hora según las obras expuestas, sin taquilla manual (no es un *clicker*), y equilibrio rehecho con `npm run simular`
 - [x] Dinamizador cultural: propuestas aleatorias de eventos y préstamos de obras con acogida incierta, prestigio que sube o baja, y opción de rechazar o cancelar (14 eventos en `data/eventos.json`)
 - [x] Estadísticas del museo (ritmo actual, de dónde salen los visitantes, colección e historia): panel lateral fijo en pantallas anchas y botón 📊 en la barra del móvil
+- [x] Pantallas anchas a tres columnas: estadísticas a la izquierda, el museo en el centro y las opiniones de los visitantes (nota, factores, buzón y libro de visitas) a la derecha
+- [x] Horario de apertura y cierre elegido por el jugador (de inicio, 10:00–20:00 con cierre los lunes): fuera de horario no entra nadie y la escena se queda a oscuras con el vigilante de ronda; el personal cuesta por hora abierta (+40 % si abre los 7 días); cerrar en fin de semana trae quejas; la ausencia cobra las horas abiertas de las últimas 24 h
+- [x] Afluencia según la hora y el día (poca a primera hora, más por la tarde y el fin de semana), con escolares entre semana por la mañana y familias y turistas el fin de semana; la escena lo refleja con más gente en hora punta, grupos y luz de día o de noche en las ventanas
 - [ ] Una semana jugando a diario sin perder la partida (condición para cerrar la fase)
 
 **Fase 2 · Jugadores y sincronización**
@@ -262,11 +279,12 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 
 ```json
 {
-  "v": 1,
+  "v": 2,
   "creada": "2026-12-08T15:00:00Z",
   "ultimoTick": "2026-12-08T15:40:00Z",
   "entradas": { "m": 1.25, "e": 6 },
   "museo": { "nombre": "Museo de la Ribera" },
+  "horario": { "abre": 10, "cierra": 20, "cerrado": [1] },
   "salas": [
     { "id": "siglo-de-oro", "huecos": 4, "color": null },
     { "id": "antiguedad", "huecos": 3, "color": "#2c4a6b" }
@@ -276,7 +294,7 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
     "dama-de-elche": { "nivel": 1, "sala": null }
   },
   "mejoras": { "guias": 3, "cafeteria": 1, "tienda": 0, "audioguias": ["es", "en"] },
-  "estadisticas": { "visitantes": 15230, "entradasGanadas": { "m": 4.1, "e": 7 } },
+  "estadisticas": { "visitantes": 15230, "entradasGanadas": { "m": 4.1, "e": 7 }, "gastosPersonal": { "m": 6.2, "e": 6 } },
   "restauraciones": [{ "obra": "la-maja-vestida", "fin": "2026-12-09T03:00:00Z" }],
   "visitantesPorPais": { "ES": 15230, "FR": 812 },
   "sedes": { "actual": "madrid", "completadas": [] },
@@ -294,6 +312,7 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 }
 ```
 
+- `horario`: hora de apertura y de cierre (0–24) y días que cierra, numerados como en JavaScript (0 = domingo, 1 = lunes… 6 = sábado). La versión 2 de la partida lo añade; las partidas de la versión 1 se migran con el horario inicial.
 - `salas` son las salas abiertas, en el orden del recorrido que elige el jugador.
 - `programacion.actual.acogida` (de −1 a 1) se decide al aceptar la propuesta y no se muestra hasta pasada una hora.
 - En `obras`, `sala: null` significa que la obra está en el almacén y no atrae visitantes.
@@ -319,6 +338,7 @@ MuseumPlay/
 │   ├── exportar.js      # copia de seguridad en texto
 │   ├── opiniones.js     # reseñas del libro de visitas y hojas de sugerencias
 │   ├── dinamizador.js   # propuestas, eventos, préstamos y prestigio
+│   ├── horario.js       # horario de apertura, afluencia por hora y día, público y luz
 │   ├── i18n.js          # textos de la interfaz
 │   ├── sync.js          # login, load y save contra Apps Script (fase 2)
 │   └── ui/              # pantallas: interfaz.js (controlador), vistas.js (plantillas)
