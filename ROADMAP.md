@@ -126,7 +126,8 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 
 - [x] Crear el repo y la estructura de carpetas (ver sección 7)
 - [x] `manifest.json`, iconos (192 y 512 px) y service worker
-- [ ] Activar GitHub Pages y probar la instalación en Android y en iPhone
+- [x] Activar GitHub Pages (https://hersadev.github.io/MuseumPlay/)
+- [ ] Probar la instalación en Android y en iPhone, y que abre sin conexión
 - [x] Guardado local con `version_guardado` y una función de migración
 - [x] Librería de números grandes y formato "1,2 Mill."
 
@@ -134,12 +135,13 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 
 - [x] Bucle de visitantes y cálculo del tiempo offline (tope de 8 h)
 - [x] 5 salas: Antigüedad e Hispania romana, Al-Ándalus y Medieval, Renacimiento, Siglo de Oro, Siglos XVIII–XIX
-- [x] Catálogo inicial de 60–80 obras de dominio público en `data/obras.json`, con imágenes de Wikimedia Commons resueltas por `npm run imagenes`
+- [x] Herramienta `npm run imagenes`: busca cada obra en Wikidata y trae su imagen, licencia y autor de la foto desde Wikimedia Commons
+- [ ] Catálogo inicial de 60–80 obras de dominio público en `data/obras.json` _(en curso: resolviendo imágenes de 95 candidatas; falta revisar coincidencias y hacer la selección final)_
 - [x] Mejoras: guías, cafetería, tienda, audioguías
 - [x] Exportar e importar la partida como texto, como respaldo
 - [x] Personalización: elegir obras, orden de apertura de salas, dónde cuelga cada obra, orden del recorrido, color de paredes y nombre del museo
-- [x] Equilibrio en `data/equilibrio.json`, comprobado con `npm run simular`
-- [ ] Vista del museo en pixel art: las salas en el orden del recorrido, con el color de sus paredes, las obras colgadas en miniatura y visitantes paseando según los visitantes por segundo, para que el museo se vea crecer
+- [x] Equilibrio inicial en `data/equilibrio.json`, comprobado con `npm run simular` _(se revisará con el catálogo definitivo)_
+- [x] Vista del museo en pixel art: las salas en el orden del recorrido, con el color de sus paredes, las obras colgadas en miniatura y visitantes paseando según los visitantes por segundo, para que el museo se vea crecer
 - [ ] Una semana jugando a diario sin perder la partida (condición para cerrar la fase)
 
 **Fase 2 · Jugadores y sincronización**
