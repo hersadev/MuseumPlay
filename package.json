@@ -6,6 +6,8 @@
   "scripts": {
     "test": "node --test tests/*.test.js",
     "servir": "python3 -m http.server 8080",
-    "iconos": "node herramientas/generar-iconos.js"
+    "iconos": "node herramientas/generar-iconos.js",
+    "imagenes": "node herramientas/resolver-imagenes.js",
+    "simular": "node herramientas/simular.js"
   }
 }
