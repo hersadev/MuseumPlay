@@ -115,7 +115,7 @@ async function arrancar() {
   await cargarTextos('es');
   aplicarTextos();
   const contenido = await cargarContenido();
-  const nueva = () => partidaNueva(new Date(), { entradasIniciales: contenido.eq.entradasIniciales });
+  const nueva = () => partidaNueva(new Date(), { entradasIniciales: contenido.eq.entradasIniciales, horario: contenido.eq.horario.porDefecto });
 
   partida = recuperarPartida(nueva);
   interfaz = crearInterfaz({

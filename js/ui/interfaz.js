@@ -9,6 +9,7 @@ import * as V from './vistas.js';
 import { crearEscena } from './escena.js';
 import { recibirOpiniones, marcarLeidas } from '../opiniones.js';
 import * as D from '../dinamizador.js';
+import * as H from '../horario.js';
 
 const AUSENCIA_MINIMA_PARA_AVISAR = 60; // segundos
 const MOTIVOS = {
@@ -18,6 +19,8 @@ const MOTIVOS = {
   evento_en_curso: 'error.eventoEnCurso',
   ya_la_tienes: 'error.prestamoComprada',
   nombre_vacio: 'error.nombreVacio',
+  horario_sin_dias: 'error.horarioSinDias',
+  horario_no_valido: 'error.horarioNoValido',
 };
 
 /**
@@ -34,10 +37,11 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
   const hoja = $('#hoja');
   const cuerpoHoja = $('#hoja-cuerpo');
   const contenedorEscena = $('#escena');
+  const barra = $('.barra');
   const escena = crearEscena(contenedorEscena, {
     alTocarObra: (id) => abrirHoja({ tipo: 'obra', id }),
     alTocarHueco: (sala) => abrirHoja({ tipo: 'elegir', sala }),
-    alTocarBuzon: () => abrirOpiniones(),
+    alTocarBuzon: () => acciones.opiniones(),
     alTocarDinamizador: () => abrirHoja({ tipo: 'propuesta' }),
   });
 
@@ -52,9 +56,11 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
 
   function pintarCabecera() {
     const cab = V.cabecera(c, partida());
+    barra.classList.toggle('barra-cerrado', !cab.abierto);
     $('#nombre-museo').textContent = cab.nombre;
     $('#entradas').textContent = cab.entradas;
     $('#ritmos').textContent = cab.ritmos;
+    $('#ritmos').title = cab.estado;
     $('#nota-estrellas').textContent = V.estrellas(cab.nota);
     $('#nota-numero').textContent = V.notaTexto(cab.nota);
     const quejas = $('#quejas');
@@ -89,22 +95,37 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
     actualizarBotones();
   }
 
-  // En pantallas anchas las estadísticas van en un panel al lado; en el móvil, en una hoja.
+  // En pantallas anchas las estadísticas van en un panel a la izquierda y las opiniones en otro
+  // a la derecha; en el móvil, cada cosa en su hoja.
   const pantallaAncha = matchMedia('(min-width: 64rem)');
-  const panel = $('#panel-estadisticas');
+  const panelEstadisticas = $('#panel-estadisticas');
+  const panelOpiniones = $('#panel-opiniones');
+  const TIPOS_EN_PANEL = ['estadisticas', 'opiniones'];
 
-  /** Refresca las estadísticas que estén a la vista (panel lateral u hoja abierta). */
-  function pintarEstadisticas() {
-    if (pantallaAncha.matches && document.visibilityState === 'visible') panel.innerHTML = V.estadisticas(c, partida());
+  /** Solo se reescribe un panel si su contenido cambia: así no se pierden clics ni la selección. */
+  function rellenar(el, html) {
+    if (el.dataset.html !== html) {
+      el.innerHTML = html;
+      el.dataset.html = html;
+    }
+  }
+
+  /** Refresca los paneles y la hoja de estadísticas que estén a la vista. */
+  function pintarPaneles() {
+    if (pantallaAncha.matches && document.visibilityState === 'visible') {
+      rellenar(panelEstadisticas, V.estadisticas(c, partida()));
+      rellenar(panelOpiniones, V.hojaOpiniones(c, partida()));
+    }
     if (ui.hoja?.tipo === 'estadisticas') pintarHoja();
   }
   pantallaAncha.addEventListener('change', () => {
-    if (pantallaAncha.matches && ui.hoja?.tipo === 'estadisticas') cerrarHoja();
-    pintarEstadisticas();
+    if (pantallaAncha.matches && TIPOS_EN_PANEL.includes(ui.hoja?.tipo)) cerrarHoja();
+    pintarPaneles();
   });
+  // En el panel, las quejas se dan por leídas en cuanto se pasa por encima.
+  panelOpiniones.addEventListener('pointerenter', () => leerOpiniones());
 
-  // El panel se pega justo debajo de la barra, que cambia de alto según el contenido.
-  const barra = $('.barra');
+  // Los paneles se pegan justo debajo de la barra, que cambia de alto según el contenido.
   new ResizeObserver(() => document.documentElement.style.setProperty('--alto-barra', `${barra.offsetHeight}px`)).observe(barra);
 
   function pintarTodo() {
@@ -112,7 +133,7 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
     pintarCabecera();
     pintarVista();
     pintarHoja();
-    pintarEstadisticas();
+    pintarPaneles();
   }
 
   /** Activa o desactiva los botones con precio según las entradas que hay. */
@@ -141,12 +162,25 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
     animarEscena();
   }
 
-  /** Abre las opiniones: al leerlas, las quejas dejan de contar como nuevas. */
-  function abrirOpiniones() {
-    abrirHoja({ tipo: 'opiniones' });
+  /** Al leer las opiniones, las quejas dejan de contar como nuevas. */
+  function leerOpiniones() {
+    if (!partida().opiniones.sinLeer) return;
     marcarLeidas(partida());
     guardar();
     pintarCabecera();
+  }
+
+  /** En el móvil abre la hoja de opiniones; en pantalla ancha lleva al panel de la derecha. */
+  function abrirOpiniones() {
+    if (pantallaAncha.matches) {
+      panelOpiniones.scrollTo({ top: 0, behavior: 'smooth' });
+      panelOpiniones.classList.remove('destacado');
+      void panelOpiniones.offsetWidth; // reinicia la animación
+      panelOpiniones.classList.add('destacado');
+    } else {
+      abrirHoja({ tipo: 'opiniones' });
+    }
+    leerOpiniones();
   }
 
   hoja.addEventListener('close', () => {
@@ -187,7 +221,10 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
 
   const acciones = {
     opiniones: abrirOpiniones,
-    estadisticas: () => abrirHoja({ tipo: 'estadisticas' }),
+    estadisticas: () => {
+      if (pantallaAncha.matches) panelEstadisticas.scrollTo({ top: 0, behavior: 'smooth' });
+      else abrirHoja({ tipo: 'estadisticas' });
+    },
     'ver-propuesta': () => abrirHoja({ tipo: 'propuesta' }),
     'aceptar-propuesta': () => {
       const p = partida();
@@ -311,6 +348,20 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
     }
   });
 
+  // El horario se aplica en cuanto se toca un desplegable o un día.
+  document.addEventListener('change', (e) => {
+    const form = e.target.closest('[data-formulario="horario"]');
+    if (!form) return;
+    const datos = new FormData(form);
+    const cerrado = H.DIAS_SEMANA.filter((d) => !datos.has(`abre-${d}`));
+    const r = H.cambiarHorario(c, partida(), { abre: datos.get('abre'), cierra: datos.get('cierra'), cerrado });
+    if (r.ok) resultado(r, t('aviso.horario'));
+    else {
+      avisar(r.motivo === 'horario_corto' ? t('error.horarioCorto', { n: c.eq.horario.horasMinimas }) : t(MOTIVOS[r.motivo] ?? 'error.generico'));
+      pintarVista(); // vuelve a mostrar el horario que sigue vigente
+    }
+  });
+
   function cambiarPestana(nombre) {
     ui.pestana = nombre;
     pintarVista();
@@ -323,19 +374,22 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
     abrirHoja({ tipo: 'bienvenida' }, V.hojaBienvenida(c));
   }
 
-  /** Cobra el tiempo fuera (con tope) y lo cuenta si ha sido largo. */
+  /** Cobra las horas abiertas del tiempo fuera (con tope) y lo cuenta si ha sido largo. */
   function cobrarAusencia(ahora = Date.now()) {
     const p = partida();
-    const { contados, reales } = J.segundosAusente(c, p, ahora);
-    const ganado = D.avanzarConProgramacion(c, p, { contados, reales, ahora });
-    const resenas = recibirOpiniones(c, p, ganado.visitantes, { maximo: c.eq.valoracion.resenasPorAusencia, repartirEn: contados, ahora: new Date(ahora) });
+    const { desde, reales, recortado } = J.ventanaAusencia(c, p, ahora);
+    const ganado = D.avanzarConProgramacion(c, p, { desde, ahora });
+    const resenas = recibirOpiniones(c, p, ganado.visitantes, { maximo: c.eq.valoracion.resenasPorAusencia, repartirEn: (ahora - desde) / 1000, ahora: new Date(ahora) });
     p.ultimoTick = new Date(ahora).toISOString();
-    if (reales >= AUSENCIA_MINIMA_PARA_AVISAR && ganado.entradas.mayorQue(0) && !ui.hoja) {
+    const algoQueContar = ganado.horasAbierto > 0 || ganado.terminado || ganado.propuesta;
+    if (reales >= AUSENCIA_MINIMA_PARA_AVISAR && algoQueContar && !ui.hoja) {
       abrirHoja({ tipo: 'ausencia' }, V.hojaAusencia({
         segundos: duracionLegible(reales),
-        tope: reales > contados ? c.eq.ausenciaMaximaHoras : 0,
+        abierto: ganado.horasAbierto > 0 ? duracionLegible(ganado.horasAbierto * 3600) : '',
+        tope: recortado ? c.eq.ausenciaMaximaHoras : 0,
         visitantes: ganado.visitantes,
         entradas: ganado.entradas,
+        gastos: ganado.gastos,
         resenas,
         terminado: ganado.terminado,
         propuesta: ganado.propuesta,
@@ -357,6 +411,7 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
   // el salto se trata como una ausencia, con su tope.
   let ultimo = Date.now();
   let acogidaVista = false;
+  let abiertoVisto = null;
 
   /** Avisa de lo que ha hecho el dinamizador: un evento que acaba o una propuesta nueva. */
   function avisarProgramacion({ terminado, propuesta }) {
@@ -372,16 +427,20 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
       cobrarAusencia(ahora);
       pintarTodo();
     } else {
-      const cambios = D.avanzarConProgramacion(c, partida(), { contados: segundos, ahora });
+      const cambios = D.avanzarConProgramacion(c, partida(), { desde: ahora - segundos * 1000, ahora });
       const { visitantes } = cambios;
       const revelada = D.acogidaRevelada(c, partida(), ahora);
-      if (cambios.terminado || cambios.propuesta || cambios.caducada || revelada !== acogidaVista) {
+      // Al abrir o cerrar el museo cambian la escena, la cabecera y el horario a la vista.
+      const abierto = H.abierto(c, partida(), ahora);
+      if (cambios.terminado || cambios.propuesta || cambios.caducada || revelada !== acogidaVista || abierto !== abiertoVisto) {
         acogidaVista = revelada;
+        abiertoVisto = abierto;
         guardar();
         pintarTodo();
         avisarProgramacion(cambios);
       }
-      if (recibirOpiniones(c, partida(), visitantes, { maximo: 1, ahora: new Date(ahora) }) && ui.hoja?.tipo === 'opiniones') {
+      const leyendo = ui.hoja?.tipo === 'opiniones' || (pantallaAncha.matches && panelOpiniones.matches(':hover'));
+      if (recibirOpiniones(c, partida(), visitantes, { maximo: 1, ahora: new Date(ahora) }) && leyendo) {
         marcarLeidas(partida());
       }
       partida().ultimoTick = new Date(ahora).toISOString();
@@ -398,7 +457,7 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
       ultimo = Date.now();
       requestAnimationFrame(bucle);
       setInterval(actualizarBotones, 500);
-      setInterval(pintarEstadisticas, 1000);
+      setInterval(pintarPaneles, 1000);
     },
     ponerVersion(version) {
       ui.version = version;

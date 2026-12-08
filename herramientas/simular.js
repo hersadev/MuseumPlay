@@ -1,10 +1,11 @@
 // Simula a un jugador que entra una vez al día para comprobar el ritmo del equilibrio.
 //
-//   npm run simular                 → 30 días, 10 min de juego al día
-//   npm run simular -- 60 5         → 60 días, 5 min al día
+//   npm run simular                 → 30 días, 10 min de juego al día, a las 19:00
+//   npm run simular -- 60 5 13      → 60 días, 5 min al día, a las 13:00
 //
 // El jugador es voraz: compra siempre lo que más ingresos por hora da por cada entrada
 // que cuesta, y si no le llega, espera a poder pagarlo. Al volver cobra la ausencia (con tope).
+// El reloj es un calendario real (empieza un lunes) y el museo mantiene el horario inicial.
 // Acepta todas las propuestas del dinamizador y cancela las que no cuajan si aún les queda
 // más de un día. El azar va con semilla para que dos ejecuciones den lo mismo.
 
@@ -22,20 +23,23 @@ const c = J.crearContenido({ obras: leer('obras.json'), salas: leer('salas.json'
 
 const dias = Number(process.argv[2] ?? 30);
 const minutosAlDia = Number(process.argv[3] ?? 10);
-const HORAS_FUERA = 24;
+const horaSesion = Number(process.argv[4] ?? 19);
 const HORA = 3600e3;
+const INICIO = new Date(2026, 11, 7, horaSesion).getTime(); // lunes 7 de diciembre de 2026
 
 let semilla = 12345;
 const azar = () => {
   semilla = (semilla * 1103515245 + 12345) % 2147483648;
   return semilla / 2147483648;
 };
-let reloj = 0; // ms desde el inicio de la partida
+let reloj = INICIO;
 const eventos = { aceptados: 0, exitos: 0, fracasos: 0, cancelados: 0 };
 
-function avanzar(contados, reales = contados) {
-  reloj += reales * 1000;
-  const r = D.avanzarConProgramacion(c, p, { contados, reales, ahora: reloj, azar });
+/** Pasa segundos de reloj; en una ausencia solo se cobran las últimas horas que permite el tope. */
+function avanzar(segundos) {
+  const desde = Math.max(reloj, reloj + segundos * 1000 - c.eq.ausenciaMaximaHoras * HORA);
+  reloj += segundos * 1000;
+  const r = D.avanzarConProgramacion(c, p, { desde, ahora: reloj, azar });
   if (r.terminado) {
     if (r.terminado.resultado === 'exito') eventos.exitos += 1;
     if (r.terminado.resultado === 'fracaso') eventos.fracasos += 1;
@@ -53,13 +57,13 @@ function atenderDinamizador() {
   }
 }
 
-const p = partidaNueva(new Date(0), { entradasIniciales: c.eq.entradasIniciales });
+const p = partidaNueva(new Date(INICIO), { entradasIniciales: c.eq.entradasIniciales, horario: c.eq.horario.porDefecto });
 J.abrirSala(c, p, c.listaSalas[3].id); // empieza por el Siglo de Oro, como haría mucha gente
 
 const clonar = (x) => ({
   ...structuredClone({ ...x, entradas: null, estadisticas: null }),
   entradas: Gran.de(1e300),
-  estadisticas: { visitantes: 0, entradasGanadas: Gran.CERO },
+  estadisticas: { visitantes: 0, entradasGanadas: Gran.CERO, gastosPersonal: Gran.CERO },
 });
 
 /** Ganancia de ingresos/h de aplicar una acción (sobre una copia con fondos infinitos). */
@@ -146,6 +150,7 @@ const resumen = () => {
     `${formatear(p.entradas).padStart(14)} entr.`,
     `${formatear(J.visitantesPorHora(c, p), { decimales: 1 }).padStart(9)} visit./h`,
     `${formatear(J.ingresosPorHora(c, p), { decimales: 1 }).padStart(9)} entr./h`,
+    `personal ${formatear(p.estadisticas.gastosPersonal, { decimales: 0 })}`,
     `${J.valoracion(c, p).toFixed(1)}★`,
     `prestigio ${p.prestigio}`,
     `salas ${p.salas.length}`,
@@ -155,7 +160,8 @@ const resumen = () => {
   ].join(' · ');
 };
 
-console.log(`Simulación: ${dias} días, ${minutosAlDia} min al día, ${c.listaObras.length} obras en el catálogo\n`);
+console.log(`Simulación: ${dias} días, ${minutosAlDia} min al día a las ${horaSesion}:00, ${c.listaObras.length} obras en el catálogo`);
+console.log('Los ritmos son los de una hora normal (afluencia 1), con el museo abierto.\n');
 for (let dia = 1; dia <= dias; dia++) {
   atenderDinamizador();
   for (let minuto = 0; minuto < minutosAlDia; minuto++) {
@@ -163,8 +169,7 @@ for (let dia = 1; dia <= dias; dia++) {
     avanzar(60);
     atenderDinamizador();
   }
-  const fuera = HORAS_FUERA * 3600 - minutosAlDia * 60;
-  avanzar(Math.min(fuera, c.eq.ausenciaMaximaHoras * 3600), fuera);
+  avanzar(24 * 3600 - minutosAlDia * 60);
   comprarLoQuePuedas();
   if (dia <= 7 || dia % 5 === 0) console.log(`día ${String(dia).padStart(2)} · ${resumen()}`);
 }

@@ -1,10 +1,12 @@
 // Reglas del juego. Funciones puras sobre (contenido, partida): no tocan el DOM ni el almacenamiento.
 // Los números de la economía viven en data/equilibrio.json. Los ritmos van por hora: un museo
-// pequeño recibe unas pocas personas a la hora, no miles por segundo.
+// pequeño recibe unas pocas personas a la hora, no miles por segundo. Los ritmos «por hora» son
+// los de una hora normal (afluencia 1); los «ahora» tienen en cuenta el horario y la afluencia.
 //
 // Las acciones modifican la partida y devuelven { ok: true } o { ok: false, motivo }.
 
 import { Gran } from './numeros.js';
+import * as H from './horario.js';
 
 /** Prepara el contenido cargado de data/ para consultarlo rápido. */
 export function crearContenido({ obras, salas, equilibrio, eventos = [] }) {
@@ -83,6 +85,9 @@ export const visitantesBase = (c, p) => atractivoTotal(c, p) * multiplicadorVisi
 export const visitantesPorHora = (c, p) =>
   visitantesBase(c, p) * multiplicadorValoracion(c, p) * multiplicadorPrestigio(c, p) * multiplicadorEvento(p);
 
+/** Visitantes por hora en ese momento: 0 si está cerrado, más en hora punta. */
+export const visitantesAhora = (c, p, ahora = Date.now()) => visitantesPorHora(c, p) * H.afluencia(c, p, ahora);
+
 // ── Prestigio y eventos ───────────────────────────────────────────────
 
 /** Cada punto de prestigio suma (o resta, si es negativo) un porcentaje de visitantes. */
@@ -121,6 +126,7 @@ export function nivelEsperado(c, tipo, visitantes) {
  *   servicios      media de nivel / nivel esperado de cada servicio
  *   variedad       épocas distintas expuestas / épocas que existen
  *   obrasMaestras  épicas y legendarias expuestas (las legendarias cuentan triple) por sala abierta
+ *   horario        abrir el fin de semana y horas suficientes al día (ver horario.js)
  */
 export function factoresValoracion(c, p) {
   const expuestas = Object.keys(p.obras).filter((id) => p.obras[id].sala);
@@ -138,6 +144,7 @@ export function factoresValoracion(c, p) {
     servicios: servicios.reduce((a, b) => a + b, 0) / servicios.length,
     variedad: new Set(defs.map((d) => d.sala)).size / c.listaSalas.length,
     obrasMaestras: Math.min(1, maestras / Math.max(1, p.salas.length)),
+    horario: H.factorHorario(c, p),
   };
 }
 
@@ -170,28 +177,59 @@ export function ingresoPorVisitante(c, p) {
 
 export const ingresosPorHora = (c, p) => visitantesPorHora(c, p) * ingresoPorVisitante(c, p);
 
+/**
+ * Lo que cuesta el personal (vigilantes, taquilla, limpieza) por cada hora abierta, venga
+ * mucha o poca gente. Crece con el museo: es una fracción de lo que ingresaría en una hora
+ * normal sin contar valoración, prestigio ni eventos. Abrir los siete días cuesta un turno más.
+ */
+export function costePersonalHora(c, p) {
+  const { fraccion, recargoSieteDias } = c.eq.horario.personal;
+  const recargo = H.sinDescanso(c, p) ? 1 + recargoSieteDias : 1;
+  return fraccion * visitantesBase(c, p) * ingresoPorVisitante(c, p) * recargo;
+}
+
+/** Entradas por hora en ese momento, ya descontado el personal (0 si está cerrado). */
+export function ingresosAhora(c, p, ahora = Date.now()) {
+  if (!H.abierto(c, p, ahora)) return 0;
+  return visitantesAhora(c, p, ahora) * ingresoPorVisitante(c, p) - costePersonalHora(c, p);
+}
+
 // ── Tiempo ────────────────────────────────────────────────────────────
 
-/** Hace avanzar el museo. Devuelve lo ganado. */
-export function avanzar(c, p, segundos) {
-  if (!(segundos > 0)) return { visitantes: 0, entradas: Gran.CERO };
-  const visitantes = (visitantesPorHora(c, p) * segundos) / 3600;
-  const entradas = Gran.de(visitantes * ingresoPorVisitante(c, p));
-  p.entradas = p.entradas.mas(entradas);
+/**
+ * Hace avanzar el museo del instante desde al instante hasta (milisegundos de reloj).
+ * Solo cuentan las horas abiertas: los visitantes según la afluencia de cada hora, y el
+ * personal por cada hora abierta. Las entradas no bajan de cero.
+ * Devuelve los visitantes, las entradas netas (pueden ser negativas), lo ingresado,
+ * lo gastado en personal y las horas que ha estado abierto.
+ */
+export function avanzar(c, p, desde, hasta) {
+  const vacio = { visitantes: 0, entradas: Gran.CERO, ingresos: Gran.CERO, gastos: Gran.CERO, horasAbierto: 0 };
+  if (!(hasta > desde)) return vacio;
+  const { abiertas, efectivas } = H.recorrer(c, p, desde, hasta);
+  if (!abiertas) return vacio;
+  const visitantes = visitantesPorHora(c, p) * efectivas;
+  const ingresos = Gran.de(visitantes * ingresoPorVisitante(c, p));
+  const gastos = Gran.de(costePersonalHora(c, p) * abiertas);
+  const entradas = ingresos.menos(gastos);
+  const total = p.entradas.mas(entradas);
+  p.entradas = total.signo < 0 ? Gran.CERO : total;
   p.estadisticas.visitantes += visitantes;
-  p.estadisticas.entradasGanadas = p.estadisticas.entradasGanadas.mas(entradas);
-  return { visitantes, entradas };
+  p.estadisticas.entradasGanadas = p.estadisticas.entradasGanadas.mas(ingresos);
+  p.estadisticas.gastosPersonal = Gran.de(p.estadisticas.gastosPersonal ?? 0).mas(gastos);
+  return { visitantes, entradas, ingresos, gastos, horasAbierto: abiertas };
 }
 
 /**
- * Segundos que cuentan desde el último tick, con el tope de ausencia.
- * Si el reloj del dispositivo ha ido hacia atrás, no cuenta nada.
+ * Tramo de reloj que se cobra al volver: desde el último tick, pero como mucho las últimas
+ * ausenciaMaximaHoras. Si el reloj del dispositivo ha ido hacia atrás, no cuenta nada.
+ * Devuelve { desde, reales (segundos fuera), recortado }.
  */
-export function segundosAusente(c, p, ahora = Date.now()) {
-  const desde = Date.parse(p.ultimoTick);
-  if (Number.isNaN(desde)) return { contados: 0, reales: 0 };
-  const reales = Math.max(0, (ahora - desde) / 1000);
-  return { contados: Math.min(reales, c.eq.ausenciaMaximaHoras * 3600), reales };
+export function ventanaAusencia(c, p, ahora = Date.now()) {
+  const ultimo = Date.parse(p.ultimoTick);
+  if (Number.isNaN(ultimo) || ahora <= ultimo) return { desde: ahora, reales: 0, recortado: false };
+  const tope = ahora - c.eq.ausenciaMaximaHoras * H.HORA;
+  return { desde: Math.max(ultimo, tope), reales: (ahora - ultimo) / 1000, recortado: ultimo < tope };
 }
 
 // ── Obras ─────────────────────────────────────────────────────────────

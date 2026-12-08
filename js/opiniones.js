@@ -3,6 +3,7 @@
 // y lo que va mal, quejas. Funciones puras salvo registrarResena, que añade a la partida.
 
 import * as J from './juego.js';
+import * as H from './horario.js';
 
 const NOMBRES = [
   'Lucía', 'Hugo', 'Martina', 'Mateo', 'Sofía', 'Leo', 'Julia', 'Daniel', 'Paula', 'Álex',
@@ -80,6 +81,13 @@ function detalles(c, p, factor, positiva, azar) {
       const obra = obraDestacada(c, p, (id) => ['epica', 'legendaria'].includes(c.obras.get(id)?.rareza), azar);
       return obra && { obra };
     }
+    case 'horario': {
+      if (positiva) return {};
+      // Quien encuentra la puerta cerrada en fin de semana lo dice; si no, se queja de las pocas horas.
+      const finde = H.findeCerrado(c, p);
+      if (finde.length) return { motivo: 'finde', dia: elegir(finde, azar) };
+      return H.horasAlDia(c, p) < c.eq.horario.valoracion.horasReferencia ? { motivo: 'corto' } : null;
+    }
     default:
       return null;
   }
@@ -142,7 +150,7 @@ export function marcarLeidas(p) {
  */
 export function sugerencias(c, p) {
   const factores = J.factoresValoracion(c, p);
-  const ACCIONES = { ocupacion: 'museo', ambientacion: 'museo', servicios: 'mejoras', variedad: 'coleccion', obrasMaestras: 'coleccion' };
+  const ACCIONES = { ocupacion: 'museo', ambientacion: 'museo', servicios: 'mejoras', variedad: 'coleccion', obrasMaestras: 'coleccion', horario: 'mejoras' };
   return Object.entries(factores)
     .filter(([, valor]) => valor < 0.75)
     .sort((a, b) => a[1] - b[1])

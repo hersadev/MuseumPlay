@@ -26,7 +26,7 @@ function museo() {
 
 /** Hace pasar horas de reloj (sin tope de ausencia) y devuelve lo que ha cambiado. */
 const pasar = (p, desde, horas, azar = fijo(0.5)) =>
-  D.avanzarConProgramacion(c, p, { contados: horas * 3600, ahora: desde + horas * HORA, azar });
+  D.avanzarConProgramacion(c, p, { desde, ahora: desde + horas * HORA, azar });
 
 test('los eventos del catálogo tienen los campos necesarios', () => {
   assert.ok(eventos.length >= 10);
@@ -105,9 +105,9 @@ test('si el evento termina durante una ausencia, cada tramo se cobra con su efec
   conEvento.programacion.propuesta = { tipo: 'evento', id: 'noche-de-los-museos', dias: 1, caduca: new Date(T0 + HORA).toISOString() };
   D.aceptarPropuesta(c, conEvento, T0, { azar: fijo(0.99) });
   const sinEvento = museo();
-  // 48 h fuera, contadas 8: el evento dura la primera mitad del tiempo real
-  const a = D.avanzarConProgramacion(c, conEvento, { contados: 8 * 3600, reales: 48 * 3600, ahora: T0 + 48 * HORA, azar: fijo(0.5) });
-  const b = D.avanzarConProgramacion(c, sinEvento, { contados: 8 * 3600, reales: 48 * 3600, ahora: T0 + 48 * HORA, azar: fijo(0.5) });
+  // 48 h fuera: el evento dura la primera mitad (con un horario parecido en las dos)
+  const a = D.avanzarConProgramacion(c, conEvento, { desde: T0, ahora: T0 + 48 * HORA, azar: fijo(0.5) });
+  const b = D.avanzarConProgramacion(c, sinEvento, { desde: T0, ahora: T0 + 48 * HORA, azar: fijo(0.5) });
   assert.ok(a.terminado);
   // Primera mitad con el evento (×1,5) y segunda con el prestigio ganado (+5 %): ≈ ×1,275 en total.
   const proporcion = a.visitantes / b.visitantes;

@@ -580,18 +580,17 @@ img {
 @media (min-width: 64rem) {
   body {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 20rem;
+    grid-template-columns: 17rem minmax(0, 1fr) 19rem;
     grid-template-rows: auto auto 1fr;
     min-height: 100vh;
   }
 
   .barra { grid-column: 1 / -1; grid-row: 1; }
-  .escena { grid-column: 1; grid-row: 2; }
-  .vista { grid-column: 1; grid-row: 3; width: 100%; }
+  .escena { grid-column: 2; grid-row: 2; }
+  .vista { grid-column: 2; grid-row: 3; width: 100%; }
 
   .panel-lateral {
     display: block;
-    grid-column: 2;
     grid-row: 2 / span 2;
     position: sticky;
     top: var(--alto-barra, 7rem);
@@ -599,13 +598,50 @@ img {
     max-height: calc(100vh - var(--alto-barra, 7rem) - var(--alto-pestanas));
     overflow-y: auto;
     padding: 1rem 1.25rem 1.5rem;
-    border-left: 1px solid var(--borde);
     background: var(--papel-claro);
+    scrollbar-width: thin;
+  }
+
+  .panel-estadisticas {
+    grid-column: 1;
+    border-right: 1px solid var(--borde);
+  }
+
+  .panel-opiniones {
+    grid-column: 3;
+    border-left: 1px solid var(--borde);
+  }
+
+  /* Al tocar la nota o el buzón, el panel de opiniones avisa de que está ahí */
+  .panel-opiniones.destacado {
+    animation: destacar 1.2s ease-out;
+  }
+
+  /* En el panel no caben las tres columnas de los factores: la barra baja a su propia fila */
+  .panel-lateral .factor {
+    grid-template-columns: 1fr auto;
+    gap: 0.2rem 0.5rem;
+  }
+
+  .panel-lateral .factor meter {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
 
   .boton-estadisticas {
     display: none;
   }
+}
+
+@media (min-width: 90rem) {
+  body {
+    grid-template-columns: 20rem minmax(0, 1fr) 23rem;
+  }
+}
+
+@keyframes destacar {
+  from { box-shadow: inset 0 0 0 3px var(--dorado); }
+  to { box-shadow: inset 0 0 0 3px transparent; }
 }
 
 .estadisticas dt {
@@ -616,6 +652,167 @@ img {
   margin: 0;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* ── Horario ────────────────────────────────────────────────────── */
+
+/* Cerrado, la barra se oscurece; abierto, un punto verde delante de los ritmos */
+.barra-cerrado {
+  background: #3b2a35;
+}
+
+.barra:not(.barra-cerrado) .barra-ritmos::before {
+  content: '● ';
+  color: #8fe09b;
+}
+
+.estadisticas-estado {
+  margin: 0.3rem 0 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.estadisticas-estado::before {
+  content: '● ';
+  color: var(--exito);
+}
+
+.estadisticas-estado.cerrado::before {
+  color: var(--tinta-suave);
+}
+
+.horario-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin: 0.5rem 0 0.75rem;
+}
+
+.horario-form select {
+  min-height: 2.75rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--borde);
+  border-radius: 0.6rem;
+  background: #fff;
+  font: inherit;
+  font-size: 1rem;
+  color: var(--tinta);
+}
+
+.dias {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.dias legend {
+  margin-bottom: 0.35rem;
+  font-size: 0.9rem;
+}
+
+.dia {
+  position: relative;
+}
+
+.dia input {
+  position: absolute;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+
+.dia span[aria-hidden] {
+  display: inline-grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border: 1px solid var(--borde);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--tinta-suave);
+  font-weight: 700;
+  border-style: dashed;
+}
+
+.dia input:checked + span {
+  border-color: var(--granate);
+  background: var(--granate);
+  color: #fff;
+  border-style: solid;
+}
+
+.dia input:focus-visible + span {
+  outline: 2px solid var(--dorado);
+  outline-offset: 2px;
+}
+
+.solo-lector {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Tira de afluencia: una barra por hora, apoyada en la base */
+.tira {
+  margin: 0.75rem 0 0;
+}
+
+.tira figcaption {
+  margin-bottom: 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.tira-barras {
+  display: grid;
+  grid-template-columns: repeat(24, 1fr);
+  gap: 2px;
+  align-items: end;
+  height: 4rem;
+  border-bottom: 1px solid var(--borde);
+}
+
+.tira-barra {
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+}
+
+.tira-barra span {
+  width: 100%;
+  border-radius: 4px 4px 0 0;
+  background: #d8ccb8;
+}
+
+.tira-barra.abierta span {
+  background: var(--granate);
+}
+
+.tira-barra.actual span {
+  outline: 2px solid var(--dorado);
+  outline-offset: 1px;
+}
+
+.tira-eje {
+  position: relative;
+  height: 1rem;
+  font-size: 0.7rem;
+  color: var(--tinta-suave);
+  font-variant-numeric: tabular-nums;
+}
+
+.tira-eje span {
+  position: absolute;
+  top: 0.1rem;
 }
 
 /* ── Formularios ────────────────────────────────────────────────── */
@@ -735,6 +932,7 @@ textarea {
 
 @media (prefers-reduced-motion: reduce) {
   .hoja[open] { animation: none; }
+  .panel-opiniones.destacado { animation: none; }
 }
 
 /* Barra de altura cero y pegajosa: el botón flota sobre el contenido sin empujarlo. */

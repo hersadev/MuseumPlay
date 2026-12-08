@@ -1,9 +1,13 @@
 // Vista del museo en pixel art: vestíbulo y salas en el orden del recorrido, con sus colores,
 // las obras colgadas (pixeladas a partir de su imagen real) y visitantes que pasean y opinan.
+// Sigue la hora real: por las ventanas se ve el día o la noche, entra más gente en hora punta
+// (escolares entre semana por la mañana, familias y turistas el fin de semana) y, fuera de
+// horario, las luces se apagan y el vigilante hace la ronda con su linterna.
 //
 // Se dibuja en un lienzo de baja resolución que el CSS amplía sin suavizar (image-rendering: pixelated).
 
 import * as J from '../juego.js';
+import * as H from '../horario.js';
 import { sugerencias } from '../opiniones.js';
 
 const ALTO = 72;
@@ -24,6 +28,10 @@ const BUZON = { x: 21, y: 28, w: 6, h: 9 };
 const DINAMIZADOR = { x: 20, y: SUELO + 1, w: 7, h: 11 };
 const PRESTAMO = { x: 30, y: 11, w: 16, h: 12 };
 const BANDERINES = ['#e0245e', '#f0c96a', '#2e86de', '#27ae60', '#f39c12'];
+const CIELO = { dia: '#87b5d6', crepusculo: '#d98a68', noche: '#1b2340' };
+// Cuánto se oscurece el museo con las luces apagadas, según la luz que entra por las ventanas
+const OSCURIDAD = { dia: 0.35, crepusculo: 0.5, noche: 0.65 };
+const UNIFORMES = ['#c0392b', '#2e86de', '#27ae60', '#f39c12', '#8e44ad']; // gorras de cada grupo escolar
 
 // Iconos de 5×5 para los bocadillos (1 = píxel pintado)
 const ICONOS = {
@@ -37,6 +45,7 @@ const ICONOS = {
   aburrido: { color: '#555555', filas: ['1111.', '..1..', '.1...', '1111.', '.....'] },
   nota: { color: '#7a3fa0', filas: ['..111', '..1.1', '..1.1', '111.1', '11.11'] },
   enfado: { color: '#a12a2a', filas: ['1...1', '.1.1.', '.....', '.111.', '1...1'] },
+  reloj: { color: '#2c4a6b', filas: ['.111.', '1.1.1', '1.11.', '1...1', '.111.'] },
   idea: { color: '#d4a017', filas: ['.111.', '11111', '.111.', '..1..', '.111.'] },
 };
 
@@ -47,6 +56,7 @@ const ICONO_QUEJA = {
   variedad: 'puntos',
   obrasMaestras: 'aburrido',
   servicios: { guias: 'duda', cafeteria: 'cafe', tienda: 'tienda', audioguias: 'audio' },
+  horario: 'reloj',
 };
 
 const azar = (a, b) => a + Math.random() * (b - a);
@@ -101,6 +111,9 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
   let animoPositivo = 0.5; // probabilidad de que un visitante esté contento
   let evento = null; // evento o préstamo en curso
   let hayPropuesta = false; // el dinamizador espera en el vestíbulo
+  let momento = { abierto: true, luz: 'dia', publico: { adultos: 1 } }; // hora real: horario, luz y público
+  let ultimoMomento = -Infinity;
+  const vigilante = { x: 30, mira: 1, paso: 0 };
   const miniaturas = new Map(); // clave → canvas pixelado (o null mientras carga)
   let activo = false;
   let ultimoFrame = 0;
@@ -165,7 +178,16 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
     lienzo.style.width = `${x * e}px`;
     lienzo.style.height = `${ALTO * e}px`;
     const nombres = p.salas.map((s) => c.salas.get(s.id).nombre).join(', ');
-    lienzo.setAttribute('aria-label', `Vista del museo: vestíbulo${nombres ? `, ${nombres}` : ''}`);
+    lienzo.setAttribute('aria-label', `Vista del museo${momento.abierto ? '' : ' (cerrado)'}: vestíbulo${nombres ? `, ${nombres}` : ''}`);
+  }
+
+  /** Lee la hora real: si está abierto, qué luz entra por las ventanas y qué público viene. */
+  function leerMomento() {
+    const ahora = Date.now();
+    const abierto = H.abierto(c, p, ahora);
+    if (abierto !== momento.abierto) pendienteDibujo = true;
+    momento = { abierto, luz: H.luz(ahora), publico: H.publico(c, ahora) };
+    ultimoMomento = reloj;
   }
 
   /** Qué opinan ahora los visitantes: decide sus bocadillos. */
@@ -181,26 +203,29 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
 
   // ── Visitantes ──────────────────────────────────────────────────
 
-  /** Cuánta gente se ve a la vez: pocas personas en un museo pequeño, más (sin agobiar) en uno grande. */
+  /** Cuánta gente se ve a la vez: pocas personas en un museo pequeño, más (sin agobiar) en uno grande y en hora punta. */
   function cuantosVisitantes() {
-    const porHora = J.visitantesPorHora(c, p);
+    const porHora = J.visitantesAhora(c, p, Date.now());
     if (porHora <= 0) return 0;
     return Math.max(1, Math.min(30, Math.round(1 + 3 * Math.log10(1 + porHora / 4))));
   }
 
-  function nuevoVisitante(enLaPuerta = true) {
-    if (enLaPuerta) soltarMoneda();
+  function persona({ x, y, nino = false, lider = null, ropa = elegir(ROPA) }) {
     return {
-      x: enLaPuerta ? 6 : azar(8, disposicion.ancho - 8),
-      y: azar(SUELO + 4, ALTO - 3),
+      x,
+      y,
       destino: null,
       obra: null,
       espera: azar(0, 2),
       velocidad: azar(7, 13),
       piel: elegir(PIELES),
-      ropa: elegir(ROPA),
+      ropa,
       pantalon: elegir(['#2c3e50', '#3d3d3d', '#5d4037', '#1e3799', '#7f8c8d']),
       pelo: elegir(PELO),
+      nino,
+      lider,
+      dx: lider ? azar(-9, 9) : 0,
+      dy: lider ? azar(-4, 4) : 0,
       paso: 0,
       mira: 1,
       salir: false,
@@ -208,9 +233,55 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
     };
   }
 
+  /** Tipo de público al azar según la hora: escolares, familias, turistas o adultos. */
+  function elegirPublico() {
+    let tirada = Math.random();
+    for (const [tipo, peso] of Object.entries(momento.publico)) {
+      tirada -= peso;
+      if (tirada <= 0) return tipo;
+    }
+    return 'adultos';
+  }
+
+  /**
+   * Llega una persona o un grupo: los escolares vienen con su profesora y gorras iguales, las
+   * familias con sus hijos y los turistas con mochila y sombrero. Los del grupo siguen a quien lo guía.
+   */
+  function nuevoGrupo(enLaPuerta = true) {
+    if (enLaPuerta) soltarMoneda();
+    const x = enLaPuerta ? 6 : azar(8, disposicion.ancho - 8);
+    const y = azar(SUELO + 4, ALTO - 3);
+    const tipo = elegirPublico();
+    const guia = persona({ x, y });
+    const grupo = [guia];
+    const sigue = (extra) => grupo.push(persona({ x: x - azar(1, 6), y, lider: guia, ...extra }));
+    if (tipo === 'escolares') {
+      guia.acreditacion = true;
+      guia.velocidad = 7;
+      const gorra = elegir(UNIFORMES);
+      // Un grupo no llena por sí solo un museo pequeño
+      const n = Math.min(4 + Math.floor(Math.random() * 3), Math.max(2, cuantosVisitantes() - 1));
+      for (let i = 0; i < n; i++) sigue({ nino: true });
+      for (const nino of grupo.slice(1)) nino.gorra = gorra;
+    } else if (tipo === 'familias') {
+      sigue({});
+      for (let i = 0, n = 1 + Math.floor(Math.random() * 2); i < n; i++) sigue({ nino: true });
+    } else if (tipo === 'turistas') {
+      guia.mochila = true;
+      guia.sombrero = Math.random() < 0.5 ? '#e8d9a8' : null;
+      if (Math.random() < 0.4) {
+        sigue({});
+        grupo[1].mochila = true;
+      }
+    }
+    return grupo;
+  }
+
   function elegirDestino(v) {
     const ocupados = disposicion.marcos.filter((m) => m.id);
-    if (!ocupados.length || Math.random() < 0.12) {
+    // Se van si sobra gente aun sin ellos (por ejemplo, al cerrar) y, a veces, porque ya han visto bastante.
+    const grupo = visitantes.filter((o) => o === v || o.lider === v).length;
+    if (!ocupados.length || visitantes.length - grupo >= cuantosVisitantes() || Math.random() < 0.12) {
       v.destino = 4;
       v.salir = true;
       return;
@@ -238,9 +309,11 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
 
   function moverVisitantes(dt) {
     const objetivo = cuantosVisitantes();
-    if (visitantes.length < objetivo && Math.random() < dt * 1.5) visitantes.push(nuevoVisitante());
+    if (visitantes.length < objetivo && Math.random() < dt * 1.5) visitantes.push(...nuevoGrupo());
+    // Primero quien va por libre o guía un grupo…
     visitantes = visitantes.filter((v) => {
       if (v.bocadillo && (v.bocadillo.vida -= dt) <= 0) v.bocadillo = null;
+      if (v.lider) return true;
       if (v.espera > 0) {
         v.espera -= dt;
         return true;
@@ -248,7 +321,7 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
       if (v.destino === null) elegirDestino(v);
       const dx = v.destino - v.x;
       if (Math.abs(dx) < 1) {
-        if (v.salir) return visitantes.length <= objetivo ? (Object.assign(v, nuevoVisitante()), true) : false;
+        if (v.salir) return false;
         opinar(v);
         v.destino = null;
         v.espera = azar(2, 6);
@@ -260,6 +333,36 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
       v.paso += dt * 6;
       return true;
     });
+    // …y luego los del grupo, que van detrás (y se marchan con él).
+    const presentes = new Set(visitantes);
+    visitantes = visitantes.filter((v) => {
+      if (!v.lider) return true;
+      if (!presentes.has(v.lider)) return false;
+      const dx = v.lider.x + v.dx - v.x;
+      const dy = Math.max(SUELO + 3, Math.min(ALTO - 2, v.lider.y + v.dy)) - v.y;
+      if (Math.abs(dx) > 0.8) {
+        v.mira = Math.sign(dx);
+        v.x += v.mira * Math.min(Math.abs(dx), v.lider.velocidad * 1.3 * dt);
+        v.paso += dt * 8;
+      } else {
+        v.paso = 0;
+        if (v.lider.espera > 0 && !v.bocadillo && Math.random() < dt * 0.15) {
+          v.obra = v.lider.obra;
+          opinar(v);
+        }
+      }
+      v.y += Math.sign(dy) * Math.min(Math.abs(dy), 4 * dt);
+      return true;
+    });
+  }
+
+  /** El vigilante recorre el museo de punta a punta mientras está cerrado. */
+  function moverVigilante(dt) {
+    if (momento.abierto) return;
+    vigilante.x += vigilante.mira * 6 * dt;
+    vigilante.paso += dt * 5;
+    if (vigilante.x > disposicion.ancho - 6) vigilante.mira = -1;
+    if (vigilante.x < 6) vigilante.mira = 1;
   }
 
   // ── Partículas: monedas y destellos ──────────────────────────────
@@ -305,7 +408,7 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
     rect(4, 22, 14, SUELO - 22, '#3b2a20');
     rect(6, 19, 10, 3, '#3b2a20');
     rect(8, 17, 6, 2, '#3b2a20');
-    rect(6, 24, 10, SUELO - 24, '#87b5d6');
+    rect(6, 24, 10, SUELO - 24, CIELO[momento.luz]);
     rect(10, 24, 1, SUELO - 24, '#3b2a20');
     // Buzón de sugerencias: la bandera roja parpadea si hay quejas sin leer
     rect(BUZON.x, BUZON.y, BUZON.w, BUZON.h - 2, '#2c4a6b');
@@ -315,18 +418,75 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
       rect(BUZON.x + BUZON.w, BUZON.y - 3, 1, 5, '#3d3d3d');
       rect(BUZON.x + BUZON.w + 1, BUZON.y - 3, 2, 2, '#e0245e');
     }
-    // Taquilla con su taquillera
+    // Taquilla, con su taquillera solo en horario de apertura
     rect(TAQUILLA.x, 40, TAQUILLA.w, 12, '#7a2a35');
     rect(TAQUILLA.x, 39, TAQUILLA.w, 2, '#a8453f');
-    rect(36, 33, 4, 3, '#f1c9a5');
-    rect(36, 32, 4, 1, '#2d1b12');
-    rect(35, 36, 6, 4, '#2c4a6b');
+    if (momento.abierto) {
+      rect(36, 33, 4, 3, '#f1c9a5');
+      rect(36, 32, 4, 1, '#2d1b12');
+      rect(35, 36, 6, 4, '#2c4a6b');
+    }
     // Cartel (si hay una obra prestada, se cuelga aquí en su lugar)
     if (J.obraPrestada(p ?? {})) return;
     rect(28, 13, 20, 9, '#6b1d2a');
     rect(29, 14, 18, 7, '#f0c96a');
     rect(31, 16, 14, 1, '#6b1d2a');
     rect(31, 18, 10, 1, '#6b1d2a');
+  }
+
+  /** Un trozo de cielo: azul de día, anaranjado al amanecer y al atardecer, y con estrellas de noche. */
+  function cielo(x, y, w, h) {
+    rect(x, y, w, h, CIELO[momento.luz]);
+    if (momento.luz !== 'noche') return;
+    for (let i = x + 1; i < x + w - 1; i += 3) {
+      const semilla = (i * 7919) % 13;
+      if (semilla < 3 && Math.floor(reloj * 0.5 + semilla) % 4) rect(i, y + (semilla % h), 1, 1, '#f5f6fa');
+    }
+  }
+
+  /** Óculo sobre la puerta y lucernarios en el techo de cada sala. */
+  function dibujarVentanas() {
+    rect(8, 10, 6, 6, '#3b2a20');
+    cielo(9, 11, 4, 4);
+    for (const { x } of disposicion.salas) {
+      const ancho = 28;
+      const x0 = x + (ANCHO_SALA - ancho) / 2;
+      cielo(x0, 1, ancho, 5);
+      for (let i = 0; i <= ancho; i += 7) rect(x0 + i, 1, 1, 5, '#2a1f1a');
+    }
+  }
+
+  /** Luces apagadas: todo en penumbra salvo lo que entra por las ventanas. */
+  function dibujarOscuridad() {
+    ctx.fillStyle = `rgba(8,12,30,${OSCURIDAD[momento.luz]})`;
+    ctx.fillRect(0, 0, disposicion.ancho, ALTO);
+    rect(6, 24, 10, SUELO - 24, CIELO[momento.luz]);
+    rect(10, 24, 1, SUELO - 24, '#3b2a20');
+    dibujarVentanas();
+  }
+
+  /** El vigilante, de uniforme azul y gorra, con la linterna encendida. */
+  function dibujarVigilante() {
+    const x = Math.round(vigilante.x);
+    const y = ALTO - 8;
+    const m = vigilante.mira;
+    ctx.fillStyle = 'rgba(255,236,170,0.22)';
+    ctx.beginPath();
+    ctx.moveTo(x + 2 * m, y - 5);
+    ctx.lineTo(x + 26 * m, y - 14);
+    ctx.lineTo(x + 26 * m, y + 3);
+    ctx.closePath();
+    ctx.fill();
+    const zancada = Math.floor(vigilante.paso) % 2;
+    rect(x - 2, y - 10, 5, 1, '#111111');
+    rect(x - 1, y - 9, 3, 1, '#111111');
+    rect(x - 1, y - 8, 3, 2, '#e0ac85');
+    rect(x - 2, y - 6, 5, 4, '#1e2a4a');
+    rect(x, y - 5, 1, 1, '#f0c96a'); // placa
+    rect(x + 2 * m, y - 5, 1, 1, '#fff6c8'); // linterna
+    rect(x - 1, y - 2, 1, 2 - zancada, '#14182a');
+    rect(x + 1, y - 2, 1, 1 + zancada, '#14182a');
+    rect(x - 2, y, 5, 1, 'rgba(0,0,0,0.18)');
   }
 
   /** Guirnalda de banderines bajo la moldura mientras dura un evento. */
@@ -374,7 +534,7 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
 
   function dibujarMarco(m) {
     const def = m.id ? c.obras.get(m.id) : null;
-    rect(m.x + m.w / 2 - 1, 7, 3, 1, '#fff3b0'); // foco
+    if (momento.abierto) rect(m.x + m.w / 2 - 1, 7, 3, 1, '#fff3b0'); // foco
     if (!def) {
       ctx.strokeStyle = 'rgba(255,255,255,0.35)';
       ctx.setLineDash([1, 1]);
@@ -383,8 +543,10 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
       return;
     }
     if ((def.tipo ?? 'pintura') === 'pintura') {
-      ctx.fillStyle = 'rgba(255,240,190,0.06)'; // halo de luz
-      ctx.fillRect(m.x - 2, m.y - 3, m.w + 4, m.h + 6);
+      if (momento.abierto) {
+        ctx.fillStyle = 'rgba(255,240,190,0.06)'; // halo de luz
+        ctx.fillRect(m.x - 2, m.y - 3, m.w + 4, m.h + 6);
+      }
       rect(m.x + 1, m.y + 1, m.w, m.h, 'rgba(0,0,0,0.35)'); // sombra
       rect(m.x, m.y, m.w, m.h, MARCO[def.rareza]);
       const img = miniatura(def, m.w - 2, m.h - 2);
@@ -420,9 +582,26 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
     const x = Math.round(v.x);
     const y = Math.round(v.y);
     const zancada = Math.floor(v.paso) % 2;
-    rect(x - 1, y - 9, 3, 1, v.pelo);
+    if (v.nino) {
+      rect(x - 1, y - 6, 3, 1, v.gorra ?? v.pelo);
+      if (v.gorra) rect(x + v.mira, y - 6, 2, 1, v.gorra); // visera
+      rect(x - 1, y - 5, 3, 2, v.piel);
+      rect(x - 1, y - 3, 3, 2, v.ropa);
+      rect(x - 1 + zancada, y - 1, 1, 1, v.pantalon);
+      rect(x + 1 - zancada, y - 1, 1, 1, v.pantalon);
+      rect(x - 1, y, 3, 1, 'rgba(0,0,0,0.18)');
+      return;
+    }
+    if (v.sombrero) {
+      rect(x - 2, y - 9, 5, 1, v.sombrero);
+      rect(x - 1, y - 10, 3, 1, v.sombrero);
+    } else {
+      rect(x - 1, y - 9, 3, 1, v.pelo);
+    }
     rect(x - 1, y - 8, 3, 2, v.piel);
     rect(x - 2, y - 6, 5, 4, v.ropa);
+    if (v.mochila) rect(x - 3 * v.mira, y - 6, 1, 3, '#6b4f2a');
+    if (v.acreditacion) rect(x, y - 6, 1, 2, '#f0c96a');
     rect(x - 1, y - 2, 1, 2 - zancada, v.pantalon);
     rect(x + 1, y - 2, 1, 1 + zancada, v.pantalon);
     rect(x - 2, y, 5, 1, 'rgba(0,0,0,0.18)');
@@ -431,7 +610,7 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
   function dibujarBocadillo(v) {
     if (!v.bocadillo) return;
     const x = Math.round(v.x) - 3;
-    const y = Math.round(v.y) - 18;
+    const y = Math.round(v.y) - (v.nino ? 15 : 18);
     rect(x, y + 1, 7, 5, '#ffffff');
     rect(x + 1, y, 5, 7, '#ffffff');
     rect(x + 2, y + 7, 2, 1, '#ffffff'); // pico
@@ -461,12 +640,17 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
     ctx.clearRect(0, 0, lienzo.width, lienzo.height);
     dibujarVestibulo();
     disposicion.salas.forEach(dibujarSala);
+    dibujarVentanas();
     if (evento) dibujarBanderines();
     disposicion.marcos.forEach(dibujarMarco);
     dibujarSuelo();
     const ordenados = [...visitantes].sort((a, b) => a.y - b.y);
     ordenados.forEach(dibujarVisitante);
     if (hayPropuesta) dibujarDinamizador();
+    if (!momento.abierto) {
+      dibujarOscuridad();
+      dibujarVigilante();
+    }
     ordenados.forEach(dibujarBocadillo);
     dibujarParticulas();
   }
@@ -479,7 +663,9 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
     if (dt >= 1 / FPS) {
       ultimoFrame = ahora;
       reloj += dt;
+      if (reloj - ultimoMomento > 5) leerMomento();
       moverVisitantes(dt);
+      moverVigilante(dt);
       moverParticulas(dt);
       dibujar();
       pendienteDibujo = false;
@@ -517,10 +703,12 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
       const salaNueva = p && partida.salas.length > p.salas.length;
       c = contenido;
       p = partida;
+      leerMomento();
       calcularDisposicion();
       calcularAnimo();
       if (!visitantes.length) {
-        visitantes = Array.from({ length: cuantosVisitantes() }, () => nuevoVisitante(false));
+        const n = cuantosVisitantes();
+        while (visitantes.length < n) visitantes.push(...nuevoGrupo(false));
       }
       pendienteDibujo = true;
       if (salaNueva) contenedor.scrollTo({ left: contenedor.scrollWidth, behavior: 'smooth' });

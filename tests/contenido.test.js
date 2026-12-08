@@ -54,11 +54,13 @@ test('hay texto para cada reseña, sugerencia y factor de la valoración', async
   const claves = ['sugerencia.ir.museo', 'sugerencia.ir.mejoras', 'sugerencia.ir.coleccion'];
   for (const factor of Object.keys(equilibrio.valoracion.pesos)) {
     claves.push(`factor.${factor}`);
-    if (factor === 'servicios') for (const s of servicios) claves.push(`sugerencia.servicios.${s}`);
+    // Las quejas de servicios van por servicio, y las de horario por motivo.
+    const detalles = { servicios, horario: ['finde', 'corto'] }[factor];
+    if (detalles) for (const s of detalles) claves.push(`sugerencia.${factor}.${s}`);
     else claves.push(`sugerencia.${factor}`);
     for (let v = 0; v < VARIANTES; v++) {
       claves.push(`resena.${factor}.pos.${v}`);
-      if (factor === 'servicios') for (const s of servicios) claves.push(`resena.servicios.neg.${s}.${v}`);
+      if (detalles) for (const s of detalles) claves.push(`resena.${factor}.neg.${s}.${v}`);
       else claves.push(`resena.${factor}.neg.${v}`);
     }
   }

@@ -9,14 +9,22 @@
 
 import { Gran } from './numeros.js';
 
-export const VERSION_GUARDADO = 1;
+export const VERSION_GUARDADO = 2;
 
 const CLAVE = 'mimuseo:partida';
+/** De 10:00 a 20:00, cerrado los lunes (0 = domingo … 6 = sábado). Igual que horario.porDefecto. */
+const HORARIO_INICIAL = Object.freeze({ abre: 10, cierra: 20, cerrado: [1] });
 const CLAVE_RESPALDO = 'mimuseo:partida:respaldo';
 
 /** @type {Record<number, (p: object) => object>} */
 export const MIGRACIONES = {
-  // 1: (p) => ({ ...p, nuevoCampo: valorPorDefecto, v: 2 }),
+  // v2: el museo tiene horario de apertura y se lleva la cuenta de lo gastado en personal.
+  1: (p) => ({
+    ...p,
+    horario: p.horario ?? structuredClone(HORARIO_INICIAL),
+    estadisticas: { ...p.estadisticas, gastosPersonal: p.estadisticas?.gastosPersonal ?? 0 },
+    v: 2,
+  }),
 };
 
 export class ErrorPartida extends Error {
@@ -28,7 +36,7 @@ export class ErrorPartida extends Error {
 }
 
 /**
- * Formato de la partida (v1):
+ * Formato de la partida (v2):
  *   museo.nombre                 nombre que elige el jugador
  *   salas: [{ id, huecos, color }] salas abiertas, en el orden del recorrido que elige el jugador
  *   obras: { [id]: { nivel, sala } } obras adquiridas; sala = null si están en el almacén
@@ -36,19 +44,21 @@ export class ErrorPartida extends Error {
  *   opiniones                    libro de visitas y quejas sin leer
  *   prestigio                    puntos que suben o bajan con los eventos; cada uno da un % de visitantes
  *   programacion                 visitas del dinamizador: propuesta pendiente, evento en curso e historial
+ *   horario: { abre, cierra, cerrado } horas de apertura (0–24) y días que cierra (0 = domingo)
  */
-export function partidaNueva(ahora = new Date(), { entradasIniciales = 0 } = {}) {
+export function partidaNueva(ahora = new Date(), { entradasIniciales = 0, horario = HORARIO_INICIAL } = {}) {
   const iso = ahora.toISOString();
   return {
     v: VERSION_GUARDADO,
     creada: iso,
     ultimoTick: iso,
     museo: { nombre: 'Mi Museo' },
+    horario: structuredClone(horario),
     entradas: Gran.de(entradasIniciales),
     salas: [],
     obras: {},
     mejoras: { guias: 0, cafeteria: 0, tienda: 0, audioguias: [] },
-    estadisticas: { visitantes: 0, entradasGanadas: Gran.CERO },
+    estadisticas: { visitantes: 0, entradasGanadas: Gran.CERO, gastosPersonal: Gran.CERO },
     opiniones: { resenas: [], sinLeer: 0, visitantesDesdeResena: 0 },
     prestigio: 0,
     programacion: { proximaVisita: null, propuesta: null, actual: null, historial: [] },
@@ -90,11 +100,12 @@ export function hidratar(datos) {
   const base = partidaNueva();
   const p = { ...base, ...datos };
   // Los objetos anidados también se completan, por si les faltan campos.
-  for (const clave of ['museo', 'mejoras', 'estadisticas', 'opiniones', 'programacion', 'sedes', 'racha']) {
+  for (const clave of ['museo', 'horario', 'mejoras', 'estadisticas', 'opiniones', 'programacion', 'sedes', 'racha']) {
     p[clave] = { ...base[clave], ...(datos[clave] ?? {}) };
   }
   p.entradas = Gran.de(p.entradas ?? 0);
   p.estadisticas.entradasGanadas = Gran.de(p.estadisticas.entradasGanadas ?? 0);
+  p.estadisticas.gastosPersonal = Gran.de(p.estadisticas.gastosPersonal ?? 0);
   return p;
 }
 

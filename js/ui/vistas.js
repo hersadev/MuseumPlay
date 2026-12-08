@@ -4,6 +4,7 @@
 import * as J from '../juego.js';
 import { sugerencias } from '../opiniones.js';
 import * as D from '../dinamizador.js';
+import * as H from '../horario.js';
 import { t } from '../i18n.js';
 import { esc, attrsCoste, dinero, ritmo, miniatura, anio } from './util.js';
 
@@ -40,17 +41,41 @@ function fichaMini(c, p, id, { accion = 'ver-obra', detalle = '' } = {}) {
 
 // ── Cabecera ──────────────────────────────────────────────────────────
 
-export function cabecera(c, p) {
+export function cabecera(c, p, ahora = Date.now()) {
+  const abierto = H.abierto(c, p, ahora);
   return {
     nombre: p.museo.nombre,
     entradas: dinero(p.entradas),
-    ritmos: t('cabecera.ritmos', {
-      visitantes: ritmo(J.visitantesPorHora(c, p)),
-      entradas: ritmo(J.ingresosPorHora(c, p)),
-    }),
+    abierto,
+    estado: estadoHorario(c, p, ahora),
+    // Abierto, los ritmos de ahora (la hora de cierre va en el título); cerrado, cuándo abre.
+    ritmos: abierto
+      ? t('cabecera.ritmos', {
+        visitantes: ritmo(J.visitantesAhora(c, p, ahora)),
+        entradas: conSignoRitmo(J.ingresosAhora(c, p, ahora)),
+      })
+      : estadoHorario(c, p, ahora),
     nota: J.valoracion(c, p),
     sinLeer: p.opiniones.sinLeer,
   };
+}
+
+const conSignoRitmo = (x) => (x < 0 ? `−${ritmo(-x)}` : `+${ritmo(x)}`);
+const horaTexto = (h) => `${String(h % 24).padStart(2, '0')}:00`;
+
+/** «Abierto hasta las 20:00» o «Cerrado · abre mañana a las 10:00». */
+export function estadoHorario(c, p, ahora = Date.now()) {
+  const { abierto, cambio } = H.proximoCambio(c, p, ahora);
+  if (cambio === null) return t('cabecera.siempre');
+  const f = new Date(cambio);
+  const hora = horaTexto(f.getHours());
+  if (abierto) return t('cabecera.abierto', { hora });
+  const hoy = new Date(ahora);
+  const dias = Math.round((new Date(f.getFullYear(), f.getMonth(), f.getDate()) - new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate())) / 864e5);
+  const cuando = dias === 0 ? t('cuando.hoy', { hora })
+    : dias === 1 ? t('cuando.manana', { hora })
+      : t('cuando.dia', { dia: t(`dia.${f.getDay()}`), hora });
+  return t('cabecera.cerrado', { cuando });
 }
 
 /** «★★★★☆» redondeando a la estrella más cercana. */
@@ -182,6 +207,7 @@ export function vistaMejoras(c, p) {
   const pct = (x) => `${Math.round(x * 1000) / 10}`.replace('.', ',');
 
   return `
+    ${bloqueHorario(c, p, Date.now())}
     ${tarjetaMejora(c, p, 'guias', {
       nivel: t('mejora.nivel', { n: p.mejoras.guias }),
       efecto: t('mejora.guias.efecto', { pct: pct(m.guias.efecto) }),
@@ -204,6 +230,63 @@ export function vistaMejoras(c, p) {
         : t('mejora.audioguias.todas'),
       actual: idiomas ? t('mejora.audioguias.actual', { idiomas }) : t('mejora.audioguias.ninguna'),
     })}`;
+}
+
+// ── Horario ───────────────────────────────────────────────────────────
+
+/** Tira de 24 barras con la afluencia de cada hora del día: abiertas en color, la actual con borde. */
+function tiraAfluencia(c, p, ahora) {
+  const hoy = new Date(ahora);
+  const valores = Array.from({ length: 24 }, (_, h) => {
+    const fecha = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate(), h);
+    return { h, x: H.afluenciaBruta(c, fecha), abierta: H.abierto(c, p, fecha) };
+  });
+  const maximo = Math.max(...valores.map((v) => v.x));
+  const barras = valores.map(({ h, x, abierta }) => {
+    const titulo = t('horario.barra', { hora: horaTexto(h), x: por(x), estado: abierta ? '' : t('horario.barraCerrado') });
+    return `<span class="tira-barra${abierta ? ' abierta' : ''}${h === hoy.getHours() ? ' actual' : ''}" title="${esc(titulo)}">
+      <span style="height:${Math.max(4, Math.round((x / maximo) * 100))}%"></span>
+    </span>`;
+  }).join('');
+  const marcas = [0, 6, 12, 18].map((h) => `<span style="left:${(h / 24) * 100}%">${h}</span>`).join('');
+  return `<figure class="tira">
+    <figcaption>${esc(t('horario.hoy', { dia: t(`dia.${hoy.getDay()}`) }))}</figcaption>
+    <div class="tira-barras" role="img" aria-label="${esc(valores.map((v) => t('horario.barra', { hora: horaTexto(v.h), x: por(v.x), estado: v.abierta ? '' : t('horario.barraCerrado') })).join('; '))}">${barras}</div>
+    <div class="tira-eje" aria-hidden="true">${marcas}</div>
+    <p class="nota">${esc(t('horario.leyenda'))}</p>
+  </figure>`;
+}
+
+function bloqueHorario(c, p, ahora) {
+  const { abre, cierra, cerrado } = p.horario;
+  const opciones = (desde, hasta, actual) => Array.from({ length: hasta - desde + 1 }, (_, i) => desde + i)
+    .map((h) => `<option value="${h}" ${h === actual ? 'selected' : ''}>${horaTexto(h)}</option>`).join('');
+  const dias = H.DIAS_SEMANA.map((d) => `<label class="dia" title="${esc(t(`dia.${d}`))}">
+      <input type="checkbox" name="abre-${d}" ${cerrado.includes(d) ? '' : 'checked'}>
+      <span aria-hidden="true">${esc(t(`diaCorto.${d}`))}</span><span class="solo-lector">${esc(t(`dia.${d}`))}</span>
+    </label>`).join('');
+  const { recargoSieteDias } = c.eq.horario.personal;
+  return `<section class="bloque horario">
+    <h2>${esc(t('horario.titulo'))}</h2>
+    <p class="nota">${esc(estadoHorario(c, p, ahora))}</p>
+    <form class="horario-form" data-formulario="horario">
+      <label class="etiqueta-campo">${esc(t('horario.abre'))}
+        <select name="abre">${opciones(0, 23, abre)}</select>
+      </label>
+      <label class="etiqueta-campo">${esc(t('horario.cierra'))}
+        <select name="cierra">${opciones(1, 24, cierra).replace('>00:00<', '>24:00<')}</select>
+      </label>
+      <fieldset class="dias">
+        <legend>${esc(t('horario.dias'))}</legend>
+        ${dias}
+      </fieldset>
+    </form>
+    <p>${esc(t('horario.resumen', { h: H.horasSemana(c, p) }))}
+      ${esc(t('horario.personal', { coste: ritmo(J.costePersonalHora(c, p)) }))}</p>
+    ${H.sinDescanso(c, p) ? `<p class="nota">${esc(t('horario.recargo', { pct: Math.round(recargoSieteDias * 100) }))}</p>` : ''}
+    <p class="nota">${esc(t('horario.nota'))}</p>
+    ${tiraAfluencia(c, p, ahora)}
+  </section>`;
 }
 
 // ── Ajustes ───────────────────────────────────────────────────────────
@@ -315,6 +398,7 @@ export function hojaBienvenida(c) {
   return `
     <h2>${esc(t('bienvenida.titulo'))}</h2>
     <p>${esc(t('bienvenida.texto'))}</p>
+    <p class="nota">${esc(t('bienvenida.horario'))}</p>
     <form class="pila-form" data-formulario="empezar">
       <label class="etiqueta-campo">${esc(t('bienvenida.nombre'))}
         <input name="nombre" maxlength="40" placeholder="${esc(t('bienvenida.nombreEjemplo'))}" required>
@@ -330,12 +414,15 @@ export function hojaBienvenida(c) {
     </form>`;
 }
 
-export function hojaAusencia({ segundos, tope, visitantes, entradas, resenas = 0, terminado = null, propuesta = false, c = null }) {
+export function hojaAusencia({ segundos, abierto, tope, visitantes, entradas, gastos, resenas = 0, terminado = null, propuesta = false, c = null }) {
+  const negativo = entradas.signo < 0;
   return `
     <h2>${esc(t('ausencia.titulo'))}</h2>
-    <p>${esc(t('ausencia.tiempo', { tiempo: segundos }))}</p>
-    <p class="cifra-ausencia">+${dinero(entradas)} <span>${esc(t('ausencia.entradas'))}</span></p>
-    <p>${esc(t('ausencia.visitantes', { n: dinero(visitantes) }))}</p>
+    <p>${esc(t('ausencia.tiempo', { tiempo: segundos }))}
+      ${esc(abierto ? t('ausencia.abierto', { horas: abierto }) : t('ausencia.cerrado'))}</p>
+    <p class="cifra-ausencia">${negativo ? '−' : '+'}${dinero(entradas.abs())} <span>${esc(t('ausencia.entradas'))}</span></p>
+    ${abierto ? `<p>${esc(t('ausencia.visitantes', { n: dinero(visitantes) }))}</p>` : ''}
+    ${gastos.esCero() ? '' : `<p class="nota">${esc(t('ausencia.personal', { n: dinero(gastos) }))}</p>`}
     ${resenas ? `<p>${esc(t('ausencia.resenas', { n: resenas }))}</p>` : ''}
     ${terminado ? `<p>${esc(textoFinEvento(c, terminado))}</p>` : ''}
     ${propuesta ? `<p>${esc(t('ausencia.propuesta'))}</p>` : ''}
@@ -353,15 +440,16 @@ function variables(c, datos) {
     epoca: datos.epoca ? c.salas.get(datos.epoca)?.nombre ?? '' : '',
     servicio: datos.servicio ? t(`servicio.${datos.servicio}`) : '',
     evento: datos.evento ? c.eventos.get(datos.evento)?.nombre ?? '' : '',
+    dia: datos.dia !== undefined ? t(`dia.${datos.dia}`) : '',
   };
 }
 
 export function textoResena(c, r) {
   const tono = r.positiva ? 'pos' : 'neg';
   if (r.factor === 'evento' || r.factor === 'prestamo') return t(`resena.${r.factor}.${tono}.${r.variante}`, variables(c, r));
-  const clave = r.factor === 'servicios' && !r.positiva
-    ? `resena.servicios.neg.${r.servicio}.${r.variante}`
-    : `resena.${r.factor}.${tono}.${r.variante}`;
+  // Las quejas de servicios van por servicio, y las de horario por motivo.
+  const detalle = !r.positiva && { servicios: r.servicio, horario: r.motivo }[r.factor];
+  const clave = detalle ? `resena.${r.factor}.neg.${detalle}.${r.variante}` : `resena.${r.factor}.${tono}.${r.variante}`;
   return t(clave, variables(c, r));
 }
 
@@ -372,6 +460,12 @@ function haceCuanto(fecha, ahora = Date.now()) {
   const h = Math.floor(min / 60);
   if (h < 24) return t('hace.horas', { n: h });
   return t('hace.dias', { n: Math.floor(h / 24) });
+}
+
+function textoSugerencia(s) {
+  if (s.factor === 'servicios') return `sugerencia.servicios.${s.servicio}`;
+  if (s.factor === 'horario') return `sugerencia.horario.${s.motivo}`;
+  return `sugerencia.${s.factor}`;
 }
 
 export function hojaOpiniones(c, p) {
@@ -392,7 +486,7 @@ export function hojaOpiniones(c, p) {
 
   const lista = hayObras ? sugerencias(c, p) : [];
   const hojas = lista.map((s) => `<li class="sugerencia">
-      <p>${esc(t(s.factor === 'servicios' ? `sugerencia.servicios.${s.servicio}` : `sugerencia.${s.factor}`, variables(c, s)))}</p>
+      <p>${esc(t(textoSugerencia(s), variables(c, s)))}</p>
       <button class="boton boton-secundario" type="button" data-accion="ir" data-destino="${esc(s.accion)}" data-sala="${esc(s.epoca ?? '')}">${esc(t(`sugerencia.ir.${s.accion}`))}</button>
     </li>`).join('');
 
@@ -520,6 +614,7 @@ export function hojaPropuesta(c, p) {
 
 const por = (x) => `×${x.toFixed(2).replace('.', ',')}`;
 const conSigno = (n) => (n > 0 ? `+${n}` : String(n).replace('-', '−'));
+const nivelAfluencia = (x) => (x < 0.6 ? 'poca' : x > 1.15 ? 'punta' : 'normal');
 
 function filas(lista) {
   return `<dl>${lista.filter(Boolean).map(([dt, dd]) => `<dt>${esc(dt)}</dt><dd>${dd}</dd>`).join('')}</dl>`;
@@ -540,20 +635,33 @@ export function estadisticas(c, p, ahora = Date.now()) {
   const exitos = historial.filter((h) => h.resultado === 'exito').length;
   const dias = Math.max(1, Math.floor((ahora - Date.parse(p.creada)) / 86400e3) + 1);
   const actual = p.programacion.actual;
+  const abierto = H.abierto(c, p, ahora);
+  const afluencia = H.afluencia(c, p, ahora);
 
   return `
     <h2>${esc(t('estadisticas.titulo'))}</h2>
 
     <section class="estadisticas">
       <h3>${esc(t('estadisticas.ahora'))}</h3>
+      <p class="estadisticas-estado ${abierto ? 'abierto' : 'cerrado'}">${esc(estadoHorario(c, p, ahora))}</p>
       ${filas([
-        [t('estadisticas.visitantesHora'), ritmo(J.visitantesPorHora(c, p))],
-        [t('estadisticas.entradasHora'), ritmo(J.ingresosPorHora(c, p))],
+        [t('estadisticas.visitantesHora'), ritmo(J.visitantesAhora(c, p, ahora))],
+        [t('estadisticas.entradasHora'), conSignoRitmo(J.ingresosAhora(c, p, ahora))],
         [t('estadisticas.porVisitante'), ritmo(J.ingresoPorVisitante(c, p))],
         [t('estadisticas.valoracion'), `<span class="estrellas">${estrellas(J.valoracion(c, p))}</span> ${esc(notaTexto(J.valoracion(c, p)))}`],
         [t('estadisticas.prestigio'), esc(conSigno(p.prestigio ?? 0))],
       ])}
       ${actual ? `<p class="estadisticas-evento">🎉 ${esc(t('estadisticas.evento', { nombre: nombreProgramacion(c, actual) }))}</p>` : ''}
+    </section>
+
+    <section class="estadisticas">
+      <h3>${esc(t('estadisticas.horario'))}</h3>
+      ${filas([
+        [t('estadisticas.afluencia'), abierto ? esc(t('estadisticas.afluenciaValor', { x: por(afluencia), nivel: t(`afluencia.${nivelAfluencia(afluencia)}`) })) : esc(t('estadisticas.cerrado'))],
+        abierto && [t('estadisticas.publico'), esc(t(`publico.${H.publicoPrincipal(c, ahora)}`))],
+        [t('estadisticas.horasSemana'), String(H.horasSemana(c, p))],
+        [t('estadisticas.personalHora'), ritmo(J.costePersonalHora(c, p))],
+      ])}
     </section>
 
     <section class="estadisticas">
@@ -564,6 +672,8 @@ export function estadisticas(c, p, ahora = Date.now()) {
         [t('estadisticas.multValoracion'), por(J.multiplicadorValoracion(c, p))],
         [t('estadisticas.multPrestigio'), por(J.multiplicadorPrestigio(c, p))],
         actual && [t('estadisticas.multEvento'), por(J.multiplicadorEvento(p))],
+        [t('estadisticas.visitantesNormal'), `${ritmo(J.visitantesPorHora(c, p))}/h`],
+        [t('estadisticas.multAfluencia'), abierto ? por(afluencia) : esc(t('estadisticas.cerrado'))],
       ])}
     </section>
 
@@ -584,6 +694,7 @@ export function estadisticas(c, p, ahora = Date.now()) {
         [t('estadisticas.dias'), String(dias)],
         [t('estadisticas.visitantes'), dinero(p.estadisticas.visitantes)],
         [t('estadisticas.entradas'), dinero(p.estadisticas.entradasGanadas)],
+        [t('estadisticas.gastosPersonal'), dinero(p.estadisticas.gastosPersonal)],
         [t('estadisticas.resenas'), resenas.length ? t('estadisticas.resenasValor', { n: resenas.length, pct: Math.round((buenas / resenas.length) * 100) }) : '0'],
         [t('estadisticas.eventos'), historial.length ? t('estadisticas.eventosValor', { n: historial.length, exitos }) : '0'],
       ])}

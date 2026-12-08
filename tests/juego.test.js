@@ -143,26 +143,60 @@ test('las mejoras multiplican visitantes e ingresos', () => {
   assert.equal(J.comprarMejora(c, p, 'audioguias').motivo, 'al_maximo');
 });
 
-test('avanzar suma entradas y visitantes', () => {
+test('avanzar cobra las horas abiertas según la afluencia y descuenta el personal', () => {
   const p = partidaNueva();
   J.abrirSala(c, p, 'antiguedad');
   p.obras.a = { nivel: 1, sala: 'antiguedad' };
-  const ganado = J.avanzar(c, p, 100);
-  const esperado = (J.ingresosPorHora(c, p) * 100) / 3600;
-  assert.ok(Math.abs(ganado.entradas.aNumero() - esperado) < 1e-9);
-  assert.ok(Math.abs(p.entradas.aNumero() - esperado) < 1e-9);
+  // Martes a las 12:00 (hora local): abierto con el horario inicial
+  const desde = new Date(2026, 11, 8, 12).getTime();
+  const ganado = J.avanzar(c, p, desde, desde + 100e3);
+  const afluencia = equilibrio.horario.afluencia.porHora[12] * equilibrio.horario.afluencia.porDia[2];
+  const ingresos = (J.ingresosPorHora(c, p) * afluencia * 100) / 3600;
+  const gastos = (J.costePersonalHora(c, p) * 100) / 3600;
+  assert.ok(Math.abs(ganado.entradas.aNumero() - (ingresos - gastos)) < 1e-9);
+  assert.ok(Math.abs(p.entradas.aNumero() - (ingresos - gastos)) < 1e-9);
   assert.ok(p.estadisticas.visitantes > 0);
+  assert.ok(p.estadisticas.gastosPersonal.aNumero() > 0);
 });
 
-test('la ausencia tiene tope y no cuenta si el reloj va hacia atrás', () => {
+test('con el museo cerrado no entra nadie ni se paga personal', () => {
+  const p = partidaNueva();
+  J.abrirSala(c, p, 'antiguedad');
+  p.obras.a = { nivel: 1, sala: 'antiguedad' };
+  const noche = new Date(2026, 11, 8, 22).getTime(); // martes a las 22:00
+  const lunes = new Date(2026, 11, 7, 12).getTime(); // cierra los lunes
+  for (const desde of [noche, lunes]) {
+    const ganado = J.avanzar(c, p, desde, desde + 3600e3);
+    assert.equal(ganado.visitantes, 0);
+    assert.equal(ganado.horasAbierto, 0);
+  }
+  assert.ok(p.entradas.esCero());
+  assert.equal(J.visitantesAhora(c, p, noche), 0);
+  assert.equal(J.ingresosAhora(c, p, noche), 0);
+});
+
+test('las entradas no bajan de cero si el personal cuesta más de lo que entra', () => {
+  const p = partidaNueva();
+  J.abrirSala(c, p, 'antiguedad');
+  p.obras.a = { nivel: 1, sala: 'antiguedad' };
+  p.horario = { abre: 0, cierra: 24, cerrado: [] };
+  const madrugada = new Date(2026, 11, 8, 3).getTime(); // a las 3 apenas viene nadie
+  const ganado = J.avanzar(c, p, madrugada, madrugada + 3600e3);
+  assert.ok(ganado.entradas.signo < 0);
+  assert.ok(p.entradas.esCero());
+});
+
+test('la ausencia cobra como mucho el último día y no cuenta si el reloj va hacia atrás', () => {
   const p = partidaNueva(new Date('2026-12-08T10:00:00Z'));
-  const tope = equilibrio.ausenciaMaximaHoras * 3600;
-  const dosHoras = J.segundosAusente(c, p, Date.parse('2026-12-08T12:00:00Z'));
-  assert.equal(dosHoras.contados, 7200);
-  const unDia = J.segundosAusente(c, p, Date.parse('2026-12-09T10:00:00Z'));
-  assert.equal(unDia.contados, tope);
-  assert.equal(unDia.reales, 86400);
-  assert.equal(J.segundosAusente(c, p, Date.parse('2026-12-08T09:00:00Z')).contados, 0);
+  const dosHoras = J.ventanaAusencia(c, p, Date.parse('2026-12-08T12:00:00Z'));
+  assert.equal(dosHoras.desde, Date.parse('2026-12-08T10:00:00Z'));
+  assert.equal(dosHoras.reales, 7200);
+  assert.equal(dosHoras.recortado, false);
+  const tresDias = J.ventanaAusencia(c, p, Date.parse('2026-12-11T10:00:00Z'));
+  assert.equal(tresDias.desde, Date.parse('2026-12-11T10:00:00Z') - equilibrio.ausenciaMaximaHoras * 3600e3);
+  assert.equal(tresDias.reales, 3 * 86400);
+  assert.ok(tresDias.recortado);
+  assert.equal(J.ventanaAusencia(c, p, Date.parse('2026-12-08T09:00:00Z')).reales, 0);
 });
 
 test('el nombre del museo se limpia y no puede quedar vacío', () => {

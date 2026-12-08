@@ -160,27 +160,30 @@ function revisarVisita(c, p, ahora, azar, cambios) {
 }
 
 /**
- * Hace avanzar el museo `contados` segundos de juego, que corresponden a los `reales` segundos
- * de reloj que terminan en `ahora` (en una ausencia larga, contados tiene el tope de horas).
+ * Hace avanzar el museo del instante desde al instante ahora (milisegundos de reloj; en una
+ * ausencia larga, desde ya viene recortado al tope). Solo cuentan las horas abiertas.
  * Si el evento termina por medio, cada tramo se cobra con su efecto.
  * Devuelve lo ganado y qué ha cambiado: evento terminado, propuesta nueva o caducada.
  */
-export function avanzarConProgramacion(c, p, { contados, reales = contados, ahora, azar = Math.random }) {
-  const ganado = { visitantes: 0, entradas: Gran.CERO, terminado: null, propuesta: false, caducada: false };
+export function avanzarConProgramacion(c, p, { desde, ahora, azar = Math.random }) {
+  const ganado = {
+    visitantes: 0, entradas: Gran.CERO, ingresos: Gran.CERO, gastos: Gran.CERO, horasAbierto: 0,
+    terminado: null, propuesta: false, caducada: false,
+  };
   const sumar = (r) => {
     ganado.visitantes += r.visitantes;
-    ganado.entradas = ganado.entradas.mas(r.entradas);
+    ganado.horasAbierto += r.horasAbierto;
+    for (const k of ['entradas', 'ingresos', 'gastos']) ganado[k] = ganado[k].mas(r[k]);
   };
   const actual = p.programacion.actual;
   const fin = actual ? Date.parse(actual.fin) : Infinity;
   if (fin <= ahora) {
-    const desde = ahora - reales * 1000;
-    const parte = reales > 0 ? acotar((fin - desde) / (reales * 1000), 0, 1) : 0;
-    sumar(J.avanzar(c, p, contados * parte));
-    ganado.terminado = terminar(c, p, false, Math.max(fin, desde), azar);
-    sumar(J.avanzar(c, p, contados * (1 - parte)));
+    const corte = acotar(fin, desde, ahora);
+    sumar(J.avanzar(c, p, desde, corte));
+    ganado.terminado = terminar(c, p, false, corte, azar);
+    sumar(J.avanzar(c, p, corte, ahora));
   } else {
-    sumar(J.avanzar(c, p, contados));
+    sumar(J.avanzar(c, p, desde, ahora));
   }
   revisarVisita(c, p, ahora, azar, ganado);
   return ganado;
