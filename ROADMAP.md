@@ -35,7 +35,7 @@ El juego funciona entero en el dispositivo y solo usa la red para sincronizar. A
 - **Contenido:** archivos JSON en `data/` (obras, salas, sedes, países, eventos), que se amplían sin tocar la lógica.
 - **PWA:** `manifest.json` e iconos para instalarla, y un service worker que guarda la app en caché para usarla sin conexión.
 - **API:** Apps Script vinculado a la hoja, publicado como aplicación web que se ejecuta con tu cuenta y acepta peticiones de cualquiera con la URL. La URL va en `config.js`.
-- **Compresión:** LZ-String antes de enviar la partida.
+- **Compresión:** `CompressionStream` (deflate) del propio navegador, sin librerías. La copia de seguridad en texto usa el mismo formato (`MIMUSEO1.…`).
 - **Números grandes:** se guardan como mantisa y exponente y se muestran en formato "1,2 Mill.", "3,4 Bill.", etc.
 - **Idioma:** interfaz en español, con los textos en un archivo aparte (`i18n/es.json`) para poder traducirla más adelante.
 
@@ -81,6 +81,15 @@ Los jugadores no pueden crearse una cuenta: solo entran con un código que gener
 | Europa (v0.6) | París, Florencia, Ámsterdam, Londres, Viena… | Grandes colecciones europeas | Europa y América |
 | Mundo (v1.0+) | Ciudad de México, Nueva York, El Cairo, Tokio, Pekín… | Arte de todos los continentes y arqueología | Visitantes de todos los países |
 
+### Un museo a tu gusto
+
+Cada jugador monta su propio museo; no hay un camino fijo:
+
+- **Qué obras:** el catálogo está a la vista y cada jugador elige qué adquirir. No hay sobres ni azar.
+- **Qué salas y en qué orden:** la primera sala es gratis y se elige al empezar. El precio de las siguientes depende de cuántas tengas, no de cuál abras.
+- **Dónde va cada obra:** cualquier obra se puede colgar en cualquier sala. Si está en la sala de su época, atrae un 50 % más (ambientación). Los huecos son limitados, así que hay que elegir qué se expone y qué queda en el almacén.
+- **Cómo se ve:** nombre del museo, orden del recorrido y color de las paredes de cada sala.
+
 ### Visitantes de todo el mundo (mecánica)
 
 - Cada visitante tiene un **país de origen**. La mezcla depende del prestigio del museo y de la sede actual.
@@ -123,11 +132,14 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 
 **Fase 1 · Núcleo jugable (España)**
 
-- [ ] Bucle de visitantes y cálculo del tiempo offline (tope de 8 h)
-- [ ] 5 salas: Antigüedad e Hispania romana, Al-Ándalus y Medieval, Renacimiento, Siglo de Oro, Siglos XVIII–XIX (propuesta)
-- [ ] Catálogo inicial de 60–80 obras de dominio público en `data/obras.json`
-- [ ] Mejoras: guías, cafetería, tienda, audioguías
-- [ ] Exportar e importar la partida como texto, como respaldo
+- [x] Bucle de visitantes y cálculo del tiempo offline (tope de 8 h)
+- [x] 5 salas: Antigüedad e Hispania romana, Al-Ándalus y Medieval, Renacimiento, Siglo de Oro, Siglos XVIII–XIX
+- [x] Catálogo inicial de 60–80 obras de dominio público en `data/obras.json`, con imágenes de Wikimedia Commons resueltas por `npm run imagenes`
+- [x] Mejoras: guías, cafetería, tienda, audioguías
+- [x] Exportar e importar la partida como texto, como respaldo
+- [x] Personalización: elegir obras, orden de apertura de salas, dónde cuelga cada obra, orden del recorrido, color de paredes y nombre del museo
+- [x] Equilibrio en `data/equilibrio.json`, comprobado con `npm run simular`
+- [ ] Una semana jugando a diario sin perder la partida (condición para cerrar la fase)
 
 **Fase 2 · Jugadores y sincronización**
 
@@ -154,7 +166,7 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 | actualizado | Fecha y hora | Último guardado (hora del servidor) |
 | version_guardado | Entero | Versión del formato, para migrar partidas antiguas |
 | dispositivo | Texto | Último dispositivo que guardó |
-| datos | Texto | Partida en JSON comprimido con LZ-String |
+| datos | Texto | Partida en JSON comprimido (deflate + base64url) |
 
 ### Google Sheet · pestaña Registro
 
@@ -178,7 +190,15 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
   "sala": "siglo-de-oro",
   "rareza": "legendaria",
   "ficha": "Texto breve de 2–3 frases.",
-  "imagen": { "url": "…", "fuente": "Wikimedia Commons", "licencia": "Dominio público" }
+  "wikidata": "Q208758",
+  "imagen": {
+    "archivo": "Las Meninas, by Diego Velázquez, from Prado in Google Earth.jpg",
+    "url": "https://upload.wikimedia.org/…/500px-….jpg",
+    "pagina": "https://commons.wikimedia.org/wiki/File:…",
+    "fuente": "Wikimedia Commons",
+    "licencia": "Public domain",
+    "autorImagen": "Diego Velázquez"
+  }
 }
 ```
 
@@ -204,9 +224,17 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
   "creada": "2026-12-08T15:00:00Z",
   "ultimoTick": "2026-12-08T15:40:00Z",
   "entradas": { "m": 1.25, "e": 6 },
-  "salas": ["antiguedad", "medieval"],
-  "obras": { "las-meninas": { "nivel": 2 } },
-  "mejoras": { "guias": 3, "cafeteria": 1, "audioguias": ["es", "en"] },
+  "museo": { "nombre": "Museo de la Ribera" },
+  "salas": [
+    { "id": "siglo-de-oro", "huecos": 4, "color": null },
+    { "id": "antiguedad", "huecos": 3, "color": "#2c4a6b" }
+  ],
+  "obras": {
+    "las-meninas": { "nivel": 2, "sala": "siglo-de-oro" },
+    "dama-de-elche": { "nivel": 1, "sala": null }
+  },
+  "mejoras": { "guias": 3, "cafeteria": 1, "tienda": 0, "audioguias": ["es", "en"] },
+  "estadisticas": { "visitantes": 15230, "entradasGanadas": { "m": 4.1, "e": 7 } },
   "restauraciones": [{ "obra": "la-maja-vestida", "fin": "2026-12-09T03:00:00Z" }],
   "visitantesPorPais": { "ES": 15230, "FR": 812 },
   "sedes": { "actual": "madrid", "completadas": [] },
@@ -215,6 +243,10 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
   "logros": ["primer-dia"]
 }
 ```
+
+- `salas` son las salas abiertas, en el orden del recorrido que elige el jugador.
+- En `obras`, `sala: null` significa que la obra está en el almacén y no atrae visitantes.
+- Los números que pueden crecer sin límite (`entradas`, `entradasGanadas`) se guardan como mantisa y exponente.
 
 ---
 
@@ -232,11 +264,15 @@ MuseumPlay/
 │   ├── main.js          # arranque y bucle de juego
 │   ├── estado.js        # guardado local, versiones y migraciones
 │   ├── numeros.js       # números grandes y formato
-│   ├── sync.js          # login, load y save contra Apps Script
-│   └── ui/              # pantallas
+│   ├── juego.js         # reglas del juego (funciones puras)
+│   ├── exportar.js      # copia de seguridad en texto
+│   ├── i18n.js          # textos de la interfaz
+│   ├── sync.js          # login, load y save contra Apps Script (fase 2)
+│   └── ui/              # pantallas: interfaz.js (controlador), vistas.js (plantillas)
 ├── data/
 │   ├── obras.json
 │   ├── salas.json
+│   ├── equilibrio.json  # costes y efectos: se ajusta sin tocar el código
 │   ├── sedes.json
 │   ├── paises.json
 │   └── eventos.json
@@ -246,7 +282,9 @@ MuseumPlay/
 ├── apps-script/
 │   └── Code.gs          # copia del script de la hoja, versionada
 ├── herramientas/
-│   └── generar-iconos.js # genera los PNG de icons/
+│   ├── generar-iconos.js    # genera los PNG de icons/
+│   ├── resolver-imagenes.js # busca la imagen y licencia de cada obra en Wikidata/Commons
+│   └── simular.js           # simula un jugador diario para comprobar el equilibrio
 ├── tests/               # node --test, sin dependencias
 └── ROADMAP.md
 ```
