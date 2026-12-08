@@ -195,12 +195,13 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 - [x] Libro de visitas con reseñas positivas y negativas, y hojas de sugerencias que llevan a la solución
 - [x] Ritmo realista: visitantes por hora según las obras expuestas, sin taquilla manual (no es un *clicker*), y equilibrio rehecho con `npm run simular`
 - [x] Dinamizador cultural: propuestas aleatorias de eventos y préstamos de obras con acogida incierta, prestigio que sube o baja, y opción de rechazar o cancelar (14 eventos en `data/eventos.json`)
-- [x] Estadísticas del museo (ritmo actual, de dónde salen los visitantes, colección e historia): panel lateral fijo en pantallas anchas y botón 📊 en la barra del móvil
+- [x] Estadísticas del museo (ritmo actual, de dónde salen los visitantes, colección e historia): panel lateral fijo en pantallas anchas y botón de estadísticas en la barra del móvil
 - [x] Pantallas anchas a tres columnas: estadísticas a la izquierda, el museo en el centro y las opiniones de los visitantes (nota, factores, buzón y libro de visitas) a la derecha
 - [x] Horario de apertura y cierre elegido por el jugador (de inicio, 10:00–20:00 con cierre los lunes): fuera de horario no entra nadie y la escena se queda a oscuras con el vigilante de ronda; el personal cuesta por hora abierta (+40 % si abre los 7 días); cerrar en fin de semana trae quejas; la ausencia cobra las horas abiertas de las últimas 24 h
 - [x] Jornada de inauguración: las primeras 24 h el museo abre sin horario y viene gente a cualquier hora
 - [x] Horario distinto para cada día de la semana (abrir o cerrar, y hora de apertura y de cierre de cada día), con un botón para copiar el de un día a los demás
 - [x] Afluencia según la hora y el día (poca a primera hora, más por la tarde y el fin de semana), con escolares entre semana por la mañana y familias y turistas el fin de semana; la escena lo refleja con más gente en hora punta, grupos y luz de día o de noche en las ventanas
+- [x] Interfaz rediseñada (galería moderna): cabecera y escena en penumbra, iconos SVG propios en lugar de emojis, barra de pestañas flotante, tarjetas con sombras suaves, botones con ficha de precio dorada, colección en cuadrícula de cartas con cada obra enmarcada, barras de progreso propias, cifras clave en tarjetas y reseñas con avatar
 - [ ] Una semana jugando a diario sin perder la partida (condición para cerrar la fase)
 
 **Fase 2 · Jugadores y sincronización**
@@ -356,7 +357,7 @@ MuseumPlay/
 │   ├── horario.js       # horario de apertura, afluencia por hora y día, público y luz
 │   ├── i18n.js          # textos de la interfaz
 │   ├── sync.js          # login, load y save contra Apps Script (fase 2)
-│   └── ui/              # pantallas: interfaz.js (controlador), vistas.js (plantillas)
+│   └── ui/              # pantallas: interfaz.js (controlador), vistas.js (plantillas), iconos.js (SVG)
 ├── data/
 │   ├── obras.json
 │   ├── salas.json
