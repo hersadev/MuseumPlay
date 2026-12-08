@@ -1,0 +1,17 @@
+{
+  "app.nombre": "Mi Museo",
+  "app.descripcion": "Dirige tu propio museo, día a día.",
+  "marcador.entradas": "Entradas",
+  "marcador.ritmo": "{valor} por segundo",
+  "accion.vender": "Vender entrada",
+  "red.conectado": "En línea",
+  "red.desconectado": "Sin conexión",
+  "guardado.ahora": "Guardado",
+  "guardado.hace": "Guardado a las {hora}",
+  "guardado.respaldo": "La partida principal estaba dañada: se ha recuperado la copia anterior.",
+  "guardado.versionFutura": "Esta partida es de una versión más nueva. Actualiza la app para seguir jugando.",
+  "guardado.error": "No se ha podido guardar la partida en este dispositivo.",
+  "actualizacion.disponible": "Hay una versión nueva del juego.",
+  "actualizacion.boton": "Actualizar",
+  "pie.version": "Versión {version}"
+}

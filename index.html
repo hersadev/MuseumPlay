@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mi Museo</title>
+  <meta name="description" content="Dirige tu propio museo, día a día.">
+  <meta name="theme-color" content="#6b1d2a">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Mi Museo">
+  <link rel="stylesheet" href="css/estilos.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <main id="app" class="app">
+    <header class="cabecera">
+      <h1 data-i18n="app.nombre">Mi Museo</h1>
+      <span id="estado-red" class="red" aria-live="polite"></span>
+    </header>
+
+    <section class="marcador" aria-labelledby="titulo-entradas">
+      <p id="titulo-entradas" class="etiqueta" data-i18n="marcador.entradas">Entradas</p>
+      <p id="entradas" class="cifra">0</p>
+      <p id="ritmo" class="ritmo"></p>
+    </section>
+
+    <div class="acciones">
+      <button id="btn-vender" class="boton" type="button" data-i18n="accion.vender">Vender entrada</button>
+      <div id="depuracion" class="depuracion" hidden>
+        <button class="boton boton-secundario" type="button" data-multiplicar="1000">×1.000</button>
+        <button class="boton boton-secundario" type="button" data-reiniciar>Reiniciar</button>
+      </div>
+    </div>
+
+    <p id="mensaje" class="mensaje" role="status" hidden></p>
+
+    <footer class="pie">
+      <span id="version"></span>
+      <span id="guardado"></span>
+    </footer>
+  </main>
+
+  <div id="aviso-actualizacion" class="aviso" role="alert" hidden>
+    <span data-i18n="actualizacion.disponible">Hay una versión nueva del juego.</span>
+    <button class="boton" type="button" data-i18n="actualizacion.boton">Actualizar</button>
+  </div>
+</body>
+</html>

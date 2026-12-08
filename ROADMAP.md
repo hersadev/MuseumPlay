@@ -115,11 +115,11 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 
 **Fase 0 · Base técnica**
 
-- [ ] Crear el repo y la estructura de carpetas (ver sección 7)
-- [ ] `manifest.json`, iconos (192 y 512 px) y service worker
+- [x] Crear el repo y la estructura de carpetas (ver sección 7)
+- [x] `manifest.json`, iconos (192 y 512 px) y service worker
 - [ ] Activar GitHub Pages y probar la instalación en Android y en iPhone
-- [ ] Guardado local con `version_guardado` y una función de migración
-- [ ] Librería de números grandes y formato "1,2 Mill."
+- [x] Guardado local con `version_guardado` y una función de migración
+- [x] Librería de números grandes y formato "1,2 Mill."
 
 **Fase 1 · Núcleo jugable (España)**
 
@@ -221,7 +221,7 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 ## 7. Estructura de carpetas propuesta
 
 ```
-mi-museo/
+MuseumPlay/
 ├── index.html
 ├── manifest.json
 ├── sw.js
@@ -245,6 +245,9 @@ mi-museo/
 ├── icons/
 ├── apps-script/
 │   └── Code.gs          # copia del script de la hoja, versionada
+├── herramientas/
+│   └── generar-iconos.js # genera los PNG de icons/
+├── tests/               # node --test, sin dependencias
 └── ROADMAP.md
 ```
 
