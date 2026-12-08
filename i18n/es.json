@@ -18,7 +18,8 @@
   "pestana.mejoras": "Mejoras",
   "pestana.ajustes": "Ajustes",
 
-  "sala.ocupacion": "{usadas}/{total} huecos",
+  "sala.antetitulo": "Sala {n}",
+  "sala.ocupacion": "{usadas} de {total} huecos ocupados",
   "sala.huecoLibre": "Hueco libre: elegir obra",
   "sala.subir": "Mover antes en el recorrido",
   "sala.bajar": "Mover después en el recorrido",
@@ -26,16 +27,20 @@
   "sala.ampliar": "Ampliar (+1 hueco)",
   "sala.alMaximo": "Esta sala ya tiene el máximo de huecos.",
 
+  "almacen.antetitulo": "Reserva",
   "almacen.titulo": "En el almacén ({n})",
   "almacen.nota": "Las obras del almacén no atraen visitantes. Toca una para colgarla.",
 
+  "salas.antetitulo": "Ampliar el museo",
   "salas.porAbrir": "Salas por abrir",
   "salas.notaOrden": "Ábrelas en el orden que quieras: el precio depende de cuántas tengas, no de cuál elijas.",
   "salas.abrir": "Abrir sala",
 
   "coleccion.todas": "Todas",
   "coleccion.filtro": "Filtrar por época",
-  "coleccion.resumen": "Tienes {tenidas} de {total} obras. Cuélgalas en la sala de su época (★) para atraer más visitantes.",
+  "coleccion.antetitulo": "Tu colección",
+  "coleccion.obras": "obras",
+  "coleccion.resumen": "Cuélgalas en la sala de su época (★) para atraer más visitantes.",
   "coleccion.adquirir": "Adquirir",
   "coleccion.enSala": "En {sala}",
   "coleccion.enAlmacen": "En el almacén",
@@ -120,6 +125,7 @@
   "estadisticas.visitantesNormal": "En una hora normal",
   "estadisticas.cerrado": "cerrado",
 
+  "horario.antetitulo": "Apertura",
   "horario.titulo": "Horario",
   "horario.dias": "Días y horas",
   "horario.abreElDia": "Abre el {dia}",
@@ -159,6 +165,7 @@
   "afluencia.normal": "normal",
   "afluencia.punta": "hora punta",
 
+  "ajustes.antetitulo": "Ajustes",
   "ajustes.nombre": "Nombre del museo",
   "ajustes.guardar": "Guardar",
   "ajustes.copia": "Copia de seguridad",

@@ -7,6 +7,7 @@ import * as D from '../dinamizador.js';
 import * as H from '../horario.js';
 import { t } from '../i18n.js';
 import { esc, attrsCoste, dinero, ritmo, miniatura, anio } from './util.js';
+import { icono } from './iconos.js';
 
 const ORDEN_RAREZA = { legendaria: 0, epica: 1, rara: 2, comun: 3 };
 
@@ -21,9 +22,15 @@ const etiquetaRareza = (c, r) => `<span class="rareza rareza-${r}">${esc(c.eq.ra
 
 function botonCoste(accion, texto, coste, extra = '') {
   return `<button class="boton boton-coste" type="button" data-accion="${accion}" ${extra} ${attrsCoste(coste)}>
-    <span>${esc(texto)}</span>${coste ? `<span class="precio">${dinero(coste)}</span>` : ''}
+    <span>${esc(texto)}</span>${coste ? `<span class="precio">${icono('entrada')}${dinero(coste)}</span>` : ''}
   </button>`;
 }
+
+/** Encabezado de sección: antetítulo pequeño en mayúsculas y título. */
+const encabezado = (antetitulo, titulo, ico = '') => `<header class="encabezado">
+    ${ico ? `<span class="encabezado-ico">${icono(ico)}</span>` : ''}
+    <div><p class="antetitulo">${esc(antetitulo)}</p><h2>${esc(titulo)}</h2></div>
+  </header>`;
 
 function fichaMini(c, p, id, { accion = 'ver-obra', detalle = '' } = {}) {
   const def = c.obras.get(id);
@@ -103,23 +110,27 @@ function tarjetaSala(c, p, sala, indice) {
   const huecos = [
     ...ids.map((id) => fichaMini(c, p, id)),
     ...Array.from({ length: libres }, () =>
-      `<button class="hueco" type="button" data-accion="elegir-obra" data-sala="${esc(sala.id)}" aria-label="${esc(t('sala.huecoLibre'))}">+</button>`),
+      `<button class="hueco" type="button" data-accion="elegir-obra" data-sala="${esc(sala.id)}" aria-label="${esc(t('sala.huecoLibre'))}">${icono('mas')}</button>`),
   ].join('');
 
   return `<section class="sala" style="--color-sala:${esc(J.colorDeSala(c, p, sala.id))}">
     <header class="sala-cabecera">
       <div>
+        <p class="antetitulo"><span class="muestra-sala"></span>${esc(t('sala.antetitulo', { n: indice + 1 }))} · ${esc(def.periodo)}</p>
         <h2>${esc(def.nombre)}</h2>
-        <p class="sala-sub">${esc(def.periodo)} · ${t('sala.ocupacion', { usadas: ids.length, total: sala.huecos })}</p>
+        <p class="sala-sub">${t('sala.ocupacion', { usadas: ids.length, total: sala.huecos })}</p>
       </div>
       <div class="sala-controles">
-        <button class="icono" type="button" data-accion="mover-sala" data-sala="${esc(sala.id)}" data-delta="-1" ${indice === 0 ? 'disabled' : ''} aria-label="${esc(t('sala.subir'))}">↑</button>
-        <button class="icono" type="button" data-accion="mover-sala" data-sala="${esc(sala.id)}" data-delta="1" ${indice === p.salas.length - 1 ? 'disabled' : ''} aria-label="${esc(t('sala.bajar'))}">↓</button>
-        <button class="icono" type="button" data-accion="pintar-sala" data-sala="${esc(sala.id)}" aria-label="${esc(t('sala.pintar'))}">🎨</button>
+        <button class="icono" type="button" data-accion="mover-sala" data-sala="${esc(sala.id)}" data-delta="-1" ${indice === 0 ? 'disabled' : ''} aria-label="${esc(t('sala.subir'))}" title="${esc(t('sala.subir'))}">${icono('arriba')}</button>
+        <button class="icono" type="button" data-accion="mover-sala" data-sala="${esc(sala.id)}" data-delta="1" ${indice === p.salas.length - 1 ? 'disabled' : ''} aria-label="${esc(t('sala.bajar'))}" title="${esc(t('sala.bajar'))}">${icono('abajo')}</button>
+        <button class="icono" type="button" data-accion="pintar-sala" data-sala="${esc(sala.id)}" aria-label="${esc(t('sala.pintar'))}" title="${esc(t('sala.pintar'))}">${icono('paleta')}</button>
       </div>
     </header>
     <div class="rejilla">${huecos}</div>
-    ${costeAmpliar ? botonCoste('ampliar-sala', t('sala.ampliar'), costeAmpliar, `data-sala="${esc(sala.id)}"`) : `<p class="nota">${esc(t('sala.alMaximo'))}</p>`}
+    <div class="sala-pie">
+      <div class="progreso" role="img" aria-label="${esc(t('sala.ocupacion', { usadas: ids.length, total: sala.huecos }))}"><span style="width:${Math.round((ids.length / sala.huecos) * 100)}%"></span></div>
+      ${costeAmpliar ? botonCoste('ampliar-sala', t('sala.ampliar'), costeAmpliar, `data-sala="${esc(sala.id)}"`) : `<p class="nota">${esc(t('sala.alMaximo'))}</p>`}
+    </div>
   </section>`;
 }
 
@@ -134,20 +145,22 @@ export function vistaMuseo(c, p) {
     ${p.salas.map((s, i) => tarjetaSala(c, p, s, i)).join('')}
 
     ${almacen.length ? `<section class="bloque">
-      <h2>${esc(t('almacen.titulo', { n: almacen.length }))}</h2>
+      ${encabezado(t('almacen.antetitulo'), t('almacen.titulo', { n: almacen.length }), 'almacen')}
       <p class="nota">${esc(t('almacen.nota'))}</p>
       <div class="rejilla">${almacen.map((id) => fichaMini(c, p, id)).join('')}</div>
     </section>` : ''}
 
-    ${cerradas.length ? `<section class="bloque">
-      <h2>${esc(t('salas.porAbrir'))}</h2>
+    ${cerradas.length ? `<section class="bloque bloque-plano">
+      ${encabezado(t('salas.antetitulo'), t('salas.porAbrir'), 'candado')}
       <p class="nota">${esc(t('salas.notaOrden'))}</p>
+      <div class="salas-cerradas">
       ${cerradas.map((s) => `<article class="sala-cerrada" style="--color-sala:${esc(s.color)}">
+        <p class="antetitulo"><span class="muestra-sala"></span>${esc(s.periodo)}</p>
         <h3>${esc(s.nombre)}</h3>
-        <p class="sala-sub">${esc(s.periodo)}</p>
         <p>${esc(s.descripcion)}</p>
         ${botonCoste('abrir-sala', t('salas.abrir'), costeAbrir, `data-sala="${esc(s.id)}"`)}
       </article>`).join('')}
+      </div>
     </section>` : ''}`;
 }
 
@@ -165,35 +178,43 @@ export function vistaColeccion(c, p, filtro) {
     .map((s) => `<button class="chip" type="button" data-accion="filtrar" data-sala="${esc(s.id)}" aria-pressed="${(filtro ?? '') === s.id}">${esc(s.corto)}</button>`)
     .join('');
 
-  const filas = obras.map((def) => {
+  const cartas = obras.map((def) => {
     const tiene = J.tieneObra(p, def.id);
-    const estado = tiene
-      ? `<span class="estado-obra">${esc(p.obras[def.id].sala ? t('coleccion.enSala', { sala: c.salas.get(p.obras[def.id].sala).corto }) : t('coleccion.enAlmacen'))}</span>`
+    const sala = tiene && p.obras[def.id].sala;
+    const pie = tiene
+      ? `<span class="estado-obra${sala ? '' : ' en-almacen'}">${icono(sala ? 'museo' : 'almacen')}${esc(sala ? t('coleccion.enSala', { sala: c.salas.get(sala).corto }) : t('coleccion.enAlmacen'))}</span>`
       : botonCoste('adquirir', t('coleccion.adquirir'), J.costeAdquirir(c, p, def.id), `data-id="${esc(def.id)}"`);
-    return `<li class="fila-obra${tiene ? ' tenida' : ''}">
-      <button class="fila-obra-info" type="button" data-accion="ver-obra" data-id="${esc(def.id)}">
-        ${imagenObra(def, 250, 'fila-obra-img')}
-        <span>
-          <strong>${esc(def.titulo)}</strong>
-          <span class="fila-obra-autor">${esc(def.autor)} · ${esc(anio(def.anio))}</span>
-          ${etiquetaRareza(c, def.rareza)}
-        </span>
+    return `<li class="carta carta-${def.rareza}${tiene ? ' tenida' : ''}">
+      <button class="carta-info" type="button" data-accion="ver-obra" data-id="${esc(def.id)}">
+        <span class="carta-marco">${imagenObra(def, 250, 'carta-img')}${etiquetaRareza(c, def.rareza)}</span>
+        <strong class="carta-titulo">${esc(def.titulo)}</strong>
+        <span class="carta-autor">${esc(def.autor)} · ${esc(anio(def.anio))}</span>
       </button>
-      ${estado}
+      ${pie}
     </li>`;
   }).join('');
 
   return `
-    <p class="nota">${esc(t('coleccion.resumen', { tenidas, total: c.listaObras.length }))}</p>
+    <section class="resumen-coleccion">
+      <div>
+        <p class="antetitulo">${esc(t('coleccion.antetitulo'))}</p>
+        <p class="resumen-cifra"><strong>${tenidas}</strong> / ${c.listaObras.length} <span>${esc(t('coleccion.obras'))}</span></p>
+      </div>
+      <div class="progreso progreso-ancho"><span style="width:${Math.round((tenidas / c.listaObras.length) * 100)}%"></span></div>
+      <p class="nota">${esc(t('coleccion.resumen', { tenidas, total: c.listaObras.length }))}</p>
+    </section>
     <div class="chips" role="group" aria-label="${esc(t('coleccion.filtro'))}">${chips}</div>
-    <ul class="lista-obras">${filas}</ul>`;
+    <ul class="lista-obras">${cartas}</ul>`;
 }
 
 // ── Mejoras ───────────────────────────────────────────────────────────
 
+const ICONO_MEJORA = { guias: 'personas', cafeteria: 'cafe', tienda: 'tienda', audioguias: 'audio' };
+
 function tarjetaMejora(c, p, tipo, { nivel, efecto, actual }) {
-  return `<article class="mejora">
-    <div>
+  return `<article class="mejora mejora-${tipo}">
+    <span class="mejora-ico">${icono(ICONO_MEJORA[tipo])}</span>
+    <div class="mejora-texto">
       <h3>${esc(t(`mejora.${tipo}.nombre`))} <span class="nivel">${esc(nivel)}</span></h3>
       <p>${esc(efecto)}</p>
       <p class="nota">${esc(actual)}</p>
@@ -287,9 +308,9 @@ function bloqueHorario(c, p, ahora) {
   const modelo = H.DIAS_SEMANA.find((d) => p.horario.dias[d]);
   const { recargoSieteDias } = c.eq.horario.personal;
   return `<section class="bloque horario">
-    <h2>${esc(t('horario.titulo'))}</h2>
+    ${encabezado(t('horario.antetitulo'), t('horario.titulo'), 'reloj')}
     ${H.enInauguracion(p, ahora)
-      ? `<p class="programacion programacion-exito">🎉 ${esc(t('horario.inauguracion', { cuando: cuandoTexto(Date.parse(p.inauguracion), ahora) }))}</p>`
+      ? `<p class="programacion programacion-exito">${icono('fiesta')} ${esc(t('horario.inauguracion', { cuando: cuandoTexto(Date.parse(p.inauguracion), ahora) }))}</p>`
       : `<p class="nota">${esc(estadoHorario(c, p, ahora))}</p>`}
     <form class="horario-form" data-formulario="horario">
       <fieldset class="horario-semana">
@@ -311,7 +332,7 @@ function bloqueHorario(c, p, ahora) {
 export function vistaAjustes(p, version) {
   return `
     <section class="bloque">
-      <h2>${esc(t('ajustes.nombre'))}</h2>
+      ${encabezado(t('ajustes.antetitulo'), t('ajustes.nombre'), 'museo')}
       <form class="fila-form" data-formulario="renombrar">
         <input name="nombre" maxlength="40" value="${esc(p.museo.nombre)}" aria-label="${esc(t('ajustes.nombre'))}" required>
         <button class="boton" type="submit">${esc(t('ajustes.guardar'))}</button>
@@ -319,7 +340,7 @@ export function vistaAjustes(p, version) {
     </section>
 
     <section class="bloque">
-      <h2>${esc(t('ajustes.copia'))}</h2>
+      ${encabezado(t('ajustes.antetitulo'), t('ajustes.copia'), 'copiar')}
       <p class="nota">${esc(t('ajustes.copiaNota'))}</p>
       <button class="boton boton-secundario" type="button" data-accion="exportar">${esc(t('ajustes.exportar'))}</button>
       <textarea id="texto-exportado" class="texto-copia" readonly hidden aria-label="${esc(t('ajustes.exportar'))}"></textarea>
@@ -330,7 +351,7 @@ export function vistaAjustes(p, version) {
     </section>
 
     <section class="bloque">
-      <h2>${esc(t('ajustes.creditos'))}</h2>
+      ${encabezado(t('ajustes.antetitulo'), t('ajustes.creditos'), 'coleccion')}
       <p class="nota">${esc(t('ajustes.creditosTexto'))}</p>
     </section>
 
@@ -434,10 +455,11 @@ export function hojaBienvenida(c) {
 export function hojaAusencia({ segundos, abierto, tope, visitantes, entradas, gastos, resenas = 0, terminado = null, propuesta = false, c = null }) {
   const negativo = entradas.signo < 0;
   return `
+    <p class="hoja-ico">${icono('luna')}</p>
     <h2>${esc(t('ausencia.titulo'))}</h2>
     <p>${esc(t('ausencia.tiempo', { tiempo: segundos }))}
       ${esc(abierto ? t('ausencia.abierto', { horas: abierto }) : t('ausencia.cerrado'))}</p>
-    <p class="cifra-ausencia">${negativo ? '−' : '+'}${dinero(entradas.abs())} <span>${esc(t('ausencia.entradas'))}</span></p>
+    <p class="cifra-ausencia${negativo ? ' negativa' : ''}">${icono('entrada')}${negativo ? '−' : '+'}${dinero(entradas.abs())} <span>${esc(t('ausencia.entradas'))}</span></p>
     ${abierto ? `<p>${esc(t('ausencia.visitantes', { n: dinero(visitantes) }))}</p>` : ''}
     ${gastos.esCero() ? '' : `<p class="nota">${esc(t('ausencia.personal', { n: dinero(gastos) }))}</p>`}
     ${resenas ? `<p>${esc(t('ausencia.resenas', { n: resenas }))}</p>` : ''}
@@ -485,6 +507,19 @@ function textoSugerencia(s) {
   return `sugerencia.${s.factor}`;
 }
 
+/** Barra de progreso propia: verde si va bien, ámbar a medias y roja si va mal. */
+function barraNivel(valor) {
+  const nivel = valor >= 75 ? 'alto' : valor >= 50 ? 'medio' : 'bajo';
+  return `<span class="progreso progreso-${nivel}"><span style="width:${valor}%"></span></span>`;
+}
+
+const COLORES_AVATAR = ['#8a2440', '#2c6aa0', '#2f6b3a', '#7a3fa0', '#b06a12', '#1f6f78', '#a8453f'];
+/** Círculo con la inicial de quien firma, de un color que sale de su nombre. */
+function avatar(autor) {
+  const suma = [...autor].reduce((a, ch) => a + ch.charCodeAt(0), 0);
+  return `<span class="avatar" style="--avatar:${COLORES_AVATAR[suma % COLORES_AVATAR.length]}" aria-hidden="true">${esc(autor.trim()[0] ?? '?')}</span>`;
+}
+
 export function hojaOpiniones(c, p) {
   const nota = J.valoracion(c, p);
   const factores = J.factoresValoracion(c, p);
@@ -496,38 +531,43 @@ export function hojaOpiniones(c, p) {
     const valor = Math.round(factores[f] * 100);
     return `<li class="factor">
       <span>${esc(t(`factor.${f}`))}</span>
-      <meter min="0" max="100" low="50" high="75" optimum="100" value="${valor}"></meter>
       <span class="factor-valor">${valor} %</span>
+      ${barraNivel(valor)}
     </li>`;
   }).join('');
 
   const lista = hayObras ? sugerencias(c, p) : [];
   const hojas = lista.map((s) => `<li class="sugerencia">
       <p>${esc(t(textoSugerencia(s), variables(c, s)))}</p>
-      <button class="boton boton-secundario" type="button" data-accion="ir" data-destino="${esc(s.accion)}" data-sala="${esc(s.epoca ?? '')}">${esc(t(`sugerencia.ir.${s.accion}`))}</button>
+      <button class="boton boton-secundario boton-pequeno" type="button" data-accion="ir" data-destino="${esc(s.accion)}" data-sala="${esc(s.epoca ?? '')}">${esc(t(`sugerencia.ir.${s.accion}`))}</button>
     </li>`).join('');
 
   const resenas = p.opiniones.resenas.map((r) => `<li class="resena ${r.positiva ? 'resena-pos' : 'resena-neg'}">
-      <p class="resena-cabecera"><span class="estrellas" aria-label="${esc(t('opiniones.estrellasDe', { n: r.estrellas }))}">${estrellas(r.estrellas)}</span>
-        <span class="nota">${esc(r.autor)} · ${esc(haceCuanto(r.fecha))}</span></p>
-      <p>${esc(textoResena(c, r))}</p>
+      ${avatar(r.autor)}
+      <div>
+        <p class="resena-cabecera"><span class="resena-autor">${esc(r.autor)}</span><span class="nota">${esc(haceCuanto(r.fecha))}</span></p>
+        <p class="estrellas" aria-label="${esc(t('opiniones.estrellasDe', { n: r.estrellas }))}">${estrellas(r.estrellas)}</p>
+        <p>${esc(textoResena(c, r))}</p>
+      </div>
     </li>`).join('');
 
   return `
     <h2>${esc(t('opiniones.titulo'))}</h2>
-    <p class="nota-grande"><span class="estrellas" aria-hidden="true">${estrellas(nota)}</span> ${esc(notaTexto(nota))}</p>
-    <p class="nota">${esc(hayObras
-      ? t(pct >= 0 ? 'opiniones.efectoMas' : 'opiniones.efectoMenos', { pct: Math.abs(pct) })
-      : t('opiniones.sinObras'))}</p>
-    <p class="nota">${esc(textoPrestigio(c, p))}</p>
+    <section class="nota-tarjeta">
+      <p class="nota-grande">${esc(notaTexto(nota))}<span class="estrellas" aria-hidden="true">${estrellas(nota)}</span></p>
+      <p class="pastilla ${pct >= 0 ? 'pastilla-bien' : 'pastilla-mal'}">${esc(hayObras
+        ? t(pct >= 0 ? 'opiniones.efectoMas' : 'opiniones.efectoMenos', { pct: Math.abs(pct) })
+        : t('opiniones.sinObras'))}</p>
+      <p class="nota">${esc(textoPrestigio(c, p))}</p>
+    </section>
 
     <h3>${esc(t('opiniones.factores'))}</h3>
     <ul class="factores">${barras}</ul>
 
-    <h3>${esc(t('opiniones.buzon'))}</h3>
+    <h3 class="titulo-ico">${icono('buzon')}${esc(t('opiniones.buzon'))}</h3>
     ${hojas ? `<ul class="sugerencias">${hojas}</ul>` : `<p class="nota">${esc(t(hayObras ? 'opiniones.buzonVacio' : 'opiniones.sinObras'))}</p>`}
 
-    <h3>${esc(t('opiniones.libro'))}</h3>
+    <h3 class="titulo-ico">${icono('libro')}${esc(t('opiniones.libro'))}</h3>
     ${resenas ? `<ul class="resenas">${resenas}</ul>` : `<p class="nota">${esc(t('opiniones.libroVacio'))}</p>`}`;
 }
 
@@ -571,7 +611,7 @@ function tarjetaProgramacion(c, p, ahora) {
   const prog = p.programacion;
   if (prog.propuesta) {
     return `<section class="programacion programacion-propuesta">
-      <p class="programacion-titulo">💡 ${esc(t('programacion.propuestaTitulo'))}</p>
+      <p class="programacion-titulo">${icono('idea')}${esc(t('programacion.propuestaTitulo'))}</p>
       <p>${esc(mayuscula(nombreProgramacion(c, prog.propuesta)))}</p>
       <button class="boton" type="button" data-accion="ver-propuesta">${esc(t('programacion.verPropuesta'))}</button>
     </section>`;
@@ -587,7 +627,7 @@ function tarjetaProgramacion(c, p, ahora) {
   }
   const coste = String(c.eq.dinamizador.prestigioCancelar).replace('-', '−');
   return `<section class="programacion programacion-${D.acogidaRevelada(c, p, ahora) ? D.resultadoDe(c, actual.acogida) : 'pronto'}">
-    <p class="programacion-titulo">🎉 ${esc(mayuscula(nombreProgramacion(c, actual)))}</p>
+    <p class="programacion-titulo">${icono('fiesta')}${esc(mayuscula(nombreProgramacion(c, actual)))}</p>
     <p class="nota">${esc(t('programacion.quedan', { tiempo: duracion(Date.parse(actual.fin) - ahora) }))}</p>
     <p>${esc(acogida)}</p>
     <button class="boton boton-secundario" type="button" data-accion="cancelar-evento">${esc(t('programacion.cancelar', { n: coste }))}</button>
@@ -615,7 +655,7 @@ export function hojaPropuesta(c, p) {
       <p>${esc(t('propuesta.duracion', { dias: dias(prop.dias) }))}</p>`;
   }
   return `
-    <p class="programacion-titulo">💡 ${esc(t('propuesta.intro'))}</p>
+    <p class="programacion-titulo">${icono('idea')}${esc(t('propuesta.intro'))}</p>
     ${cuerpo}
     <p>${esc(t('propuesta.potencial', { pct: pctAbs(amplitud) }))}</p>
     <blockquote class="cita-dinamizador">${esc(t(`propuesta.confianza.${D.confianza(c, prop)}`))}</blockquote>
@@ -632,6 +672,9 @@ export function hojaPropuesta(c, p) {
 const por = (x) => `×${x.toFixed(2).replace('.', ',')}`;
 const conSigno = (n) => (n > 0 ? `+${n}` : String(n).replace('-', '−'));
 const nivelAfluencia = (x) => (x < 0.6 ? 'poca' : x > 1.15 ? 'punta' : 'normal');
+
+/** Tarjeta de indicador: icono, cifra grande y qué es. */
+const kpi = (ico, valor, etiqueta) => `<div class="kpi">${icono(ico)}<strong>${esc(valor)}</strong><span>${esc(etiqueta)}</span></div>`;
 
 function filas(lista) {
   return `<dl>${lista.filter(Boolean).map(([dt, dd]) => `<dt>${esc(dt)}</dt><dd>${dd}</dd>`).join('')}</dl>`;
@@ -661,14 +704,14 @@ export function estadisticas(c, p, ahora = Date.now()) {
     <section class="estadisticas">
       <h3>${esc(t('estadisticas.ahora'))}</h3>
       <p class="estadisticas-estado ${abierto ? 'abierto' : 'cerrado'}">${esc(estadoHorario(c, p, ahora))}</p>
-      ${filas([
-        [t('estadisticas.visitantesHora'), ritmo(J.visitantesAhora(c, p, ahora))],
-        [t('estadisticas.entradasHora'), conSignoRitmo(J.ingresosAhora(c, p, ahora))],
-        [t('estadisticas.porVisitante'), ritmo(J.ingresoPorVisitante(c, p))],
-        [t('estadisticas.valoracion'), `<span class="estrellas">${estrellas(J.valoracion(c, p))}</span> ${esc(notaTexto(J.valoracion(c, p)))}`],
-        [t('estadisticas.prestigio'), esc(conSigno(p.prestigio ?? 0))],
-      ])}
-      ${actual ? `<p class="estadisticas-evento">🎉 ${esc(t('estadisticas.evento', { nombre: nombreProgramacion(c, actual) }))}</p>` : ''}
+      <div class="kpis">
+        ${kpi('personas', ritmo(J.visitantesAhora(c, p, ahora)), t('estadisticas.visitantesHora'))}
+        ${kpi('entrada', conSignoRitmo(J.ingresosAhora(c, p, ahora)), t('estadisticas.entradasHora'))}
+        ${kpi('estrella', notaTexto(J.valoracion(c, p)), t('estadisticas.valoracion'))}
+        ${kpi('mejoras', conSigno(p.prestigio ?? 0), t('estadisticas.prestigio'))}
+      </div>
+      ${filas([[t('estadisticas.porVisitante'), ritmo(J.ingresoPorVisitante(c, p))]])}
+      ${actual ? `<p class="estadisticas-evento">${icono('fiesta')}${esc(t('estadisticas.evento', { nombre: nombreProgramacion(c, actual) }))}</p>` : ''}
     </section>
 
     <section class="estadisticas">

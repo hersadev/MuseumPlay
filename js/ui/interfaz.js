@@ -61,7 +61,6 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
     $('#entradas').textContent = cab.entradas;
     $('#ritmos').textContent = cab.ritmos;
     $('#ritmos').title = cab.estado;
-    $('#nota-estrellas').textContent = V.estrellas(cab.nota);
     $('#nota-numero').textContent = V.notaTexto(cab.nota);
     const quejas = $('#quejas');
     quejas.hidden = !cab.sinLeer;
