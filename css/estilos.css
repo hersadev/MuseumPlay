@@ -125,6 +125,23 @@ img {
   color: var(--aviso);
 }
 
+/* ── Vista del museo en pixel art ───────────────────────────────── */
+
+.escena {
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: #2a1f1a;
+  border-bottom: 3px solid #1a1310;
+  scrollbar-width: thin;
+}
+
+.escena-lienzo {
+  display: block;
+  margin: 0 auto;
+  image-rendering: pixelated;
+  cursor: pointer;
+}
+
 /* ── Contenido ──────────────────────────────────────────────────── */
 
 .vista {

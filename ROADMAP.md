@@ -139,6 +139,7 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 - [x] Exportar e importar la partida como texto, como respaldo
 - [x] Personalización: elegir obras, orden de apertura de salas, dónde cuelga cada obra, orden del recorrido, color de paredes y nombre del museo
 - [x] Equilibrio en `data/equilibrio.json`, comprobado con `npm run simular`
+- [ ] Vista del museo en pixel art: las salas en el orden del recorrido, con el color de sus paredes, las obras colgadas en miniatura y visitantes paseando según los visitantes por segundo, para que el museo se vea crecer
 - [ ] Una semana jugando a diario sin perder la partida (condición para cerrar la fase)
 
 **Fase 2 · Jugadores y sincronización**

@@ -6,6 +6,7 @@ import { t } from '../i18n.js';
 import { exportarPartida, importarPartida } from '../exportar.js';
 import { $, $$, mostrarFlotante, ocultarFlotante } from './util.js';
 import * as V from './vistas.js';
+import { crearEscena } from './escena.js';
 
 const AUSENCIA_MINIMA_PARA_AVISAR = 60; // segundos
 const MOTIVOS = {
@@ -28,6 +29,18 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
   const vista = $('#vista');
   const hoja = $('#hoja');
   const cuerpoHoja = $('#hoja-cuerpo');
+  const contenedorEscena = $('#escena');
+  const escena = crearEscena(contenedorEscena, {
+    alTocarObra: (id) => abrirHoja({ tipo: 'obra', id }),
+    alTocarHueco: (sala) => abrirHoja({ tipo: 'elegir', sala }),
+  });
+
+  /** La escena solo se anima cuando se ve: pestaña Museo, app en primer plano y sin hoja abierta. */
+  function animarEscena() {
+    contenedorEscena.hidden = ui.pestana !== 'museo';
+    escena.activar(ui.pestana === 'museo' && document.visibilityState === 'visible' && !ui.hoja);
+  }
+  document.addEventListener('visibilitychange', animarEscena);
 
   // ── Pintado ──────────────────────────────────────────────────────
 
@@ -47,6 +60,7 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
     else vista.innerHTML = V.vistaAjustes(p, ui.version);
     window.scrollTo(0, scroll);
     for (const b of $$('[data-pestana]')) b.setAttribute('aria-current', b.dataset.pestana === ui.pestana ? 'page' : 'false');
+    animarEscena();
     actualizarBotones();
   }
 
@@ -61,6 +75,7 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
   }
 
   function pintarTodo() {
+    escena.actualizar(c, partida());
     pintarCabecera();
     pintarVista();
     pintarHoja();
@@ -83,14 +98,19 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
     else pintarHoja();
     if (!hoja.open) hoja.showModal();
     hoja.scrollTop = 0;
+    animarEscena();
   }
 
   function cerrarHoja() {
     ui.hoja = null;
     if (hoja.open) hoja.close();
+    animarEscena();
   }
 
-  hoja.addEventListener('close', () => { ui.hoja = null; });
+  hoja.addEventListener('close', () => {
+    ui.hoja = null;
+    animarEscena();
+  });
   // Tocar fuera del contenido (en el fondo oscuro) cierra la hoja, salvo la de bienvenida.
   hoja.addEventListener('click', (e) => {
     if (e.target === hoja && ui.hoja?.tipo !== 'bienvenida') cerrarHoja();
