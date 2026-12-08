@@ -90,6 +90,15 @@ Cada jugador monta su propio museo; no hay un camino fijo:
 - **Dónde va cada obra:** cualquier obra se puede colgar en cualquier sala. Si está en la sala de su época, atrae un 50 % más (ambientación). Los huecos son limitados, así que hay que elegir qué se expone y qué queda en el almacén.
 - **Cómo se ve:** nombre del museo, orden del recorrido y color de las paredes de cada sala.
 
+### Lo que opinan los visitantes
+
+No a todos les gusta lo mismo, y lo dicen:
+
+- **Valoración (1–5 ★):** media ponderada de cinco factores: huecos llenos, obras en la sala de su época, servicios a la altura del público (cuanta más gente, más guías, cafetería, tienda y audioguías se esperan), variedad de épocas y obras maestras. Multiplica los visitantes: ×0,7 con 1 ★, ×1 con 3 ★ y ×1,3 con 5 ★.
+- **Libro de visitas:** reseñas positivas y negativas que nacen de esos factores («Las Meninas me han dejado sin palabras», «No había dónde tomar un café»).
+- **Hojas de sugerencias:** lo que más se echa en falta, con un acceso directo a cómo arreglarlo.
+- **En la escena:** bocadillos sobre los visitantes (♥, !, ☕, ☹) y un buzón en el vestíbulo que avisa de quejas nuevas.
+
 ### Visitantes de todo el mundo (mecánica)
 
 - Cada visitante tiene un **país de origen**. La mezcla depende del prestigio del museo y de la sede actual.
@@ -136,12 +145,15 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 - [x] Bucle de visitantes y cálculo del tiempo offline (tope de 8 h)
 - [x] 5 salas: Antigüedad e Hispania romana, Al-Ándalus y Medieval, Renacimiento, Siglo de Oro, Siglos XVIII–XIX
 - [x] Herramienta `npm run imagenes`: busca cada obra en Wikidata y trae su imagen, licencia y autor de la foto desde Wikimedia Commons
-- [ ] Catálogo inicial de 60–80 obras de dominio público en `data/obras.json` _(en curso: resolviendo imágenes de 95 candidatas; falta revisar coincidencias y hacer la selección final)_
+- [x] Catálogo inicial de 80 obras de dominio público en `data/obras.json` (13–17 por sala, una legendaria en cada una), revisadas una a una, con su ficha, tipo (pintura, escultura u objeto) e imagen de Commons
 - [x] Mejoras: guías, cafetería, tienda, audioguías
 - [x] Exportar e importar la partida como texto, como respaldo
 - [x] Personalización: elegir obras, orden de apertura de salas, dónde cuelga cada obra, orden del recorrido, color de paredes y nombre del museo
-- [x] Equilibrio inicial en `data/equilibrio.json`, comprobado con `npm run simular` _(se revisará con el catálogo definitivo)_
+- [x] Equilibrio inicial en `data/equilibrio.json`, comprobado con `npm run simular` con el catálogo definitivo
 - [x] Vista del museo en pixel art: las salas en el orden del recorrido, con el color de sus paredes, las obras colgadas en miniatura y visitantes paseando según los visitantes por segundo, para que el museo se vea crecer
+- [ ] Escena protagonista: más grande, bocadillos sobre los visitantes según lo que opinan, monedas en la taquilla, destellos al comprar y buzón de sugerencias en el vestíbulo
+- [ ] Valoración del museo (1–5 ★) según huecos llenos, ambientación, servicios, variedad y obras maestras; multiplica los visitantes (×0,7 a ×1,3)
+- [ ] Libro de visitas con reseñas positivas y negativas, y hojas de sugerencias que llevan a la solución
 - [ ] Una semana jugando a diario sin perder la partida (condición para cerrar la fase)
 
 **Fase 2 · Jugadores y sincronización**

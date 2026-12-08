@@ -4,11 +4,12 @@
 // El navegador detecta que sw.js ha cambiado, instala la versión nueva y la app
 // muestra el aviso «Hay una versión nueva del juego».
 
-const VERSION = '0.1.0-dev.2';
+const VERSION = '0.1.0-dev.3';
 const CACHE = `mimuseo-${VERSION}`;
 // Las imágenes de las obras no cambian entre versiones: van en su propia caché, que no se borra.
 const CACHE_IMAGENES = 'imagenes-mimuseo';
-const ORIGEN_IMAGENES = 'https://upload.wikimedia.org';
+// Commons sirve las miniaturas desde thumb.wikimedia.org y los originales desde upload.wikimedia.org.
+const ORIGENES_IMAGENES = ['https://upload.wikimedia.org', 'https://thumb.wikimedia.org'];
 
 const ARCHIVOS = [
   './',
@@ -98,7 +99,7 @@ self.addEventListener('fetch', (evento) => {
   const { request } = evento;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  if (url.origin === ORIGEN_IMAGENES) {
+  if (ORIGENES_IMAGENES.includes(url.origin)) {
     evento.respondWith(imagen(request));
     return;
   }

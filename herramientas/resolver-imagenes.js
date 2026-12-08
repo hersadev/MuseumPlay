@@ -115,6 +115,13 @@ async function elegir(obra) {
   return mejor;
 }
 
+// Commons añade parámetros de seguimiento (utm_…) a las miniaturas: no hacen falta.
+function sinParametros(url) {
+  const u = new URL(url);
+  u.search = '';
+  return u.toString();
+}
+
 const sinHtml = (s = '') => s.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
 async function imagenDeCommons(archivo) {
@@ -127,7 +134,7 @@ async function imagenDeCommons(archivo) {
   const meta = info.extmetadata ?? {};
   return {
     archivo,
-    url: info.thumburl ?? info.url,
+    url: sinParametros(info.thumburl ?? info.url),
     pagina: info.descriptionurl,
     fuente: 'Wikimedia Commons',
     licencia: sinHtml(meta.LicenseShortName?.value) || 'Desconocida',

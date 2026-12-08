@@ -22,7 +22,8 @@ test('cada obra tiene los campos obligatorios y valores válidos', () => {
     assert.ok(Number.isInteger(o.anio), `${o.id}: año no entero`);
     assert.ok(idsSalas.has(o.sala), `${o.id}: sala desconocida ${o.sala}`);
     assert.ok(o.rareza in equilibrio.rarezas, `${o.id}: rareza desconocida ${o.rareza}`);
-    assert.ok(o.imagen?.url?.startsWith('https://upload.wikimedia.org/'), `${o.id}: sin imagen de Commons`);
+    assert.ok(['pintura', 'escultura', 'objeto'].includes(o.tipo), `${o.id}: tipo desconocido ${o.tipo}`);
+    assert.match(o.imagen?.url ?? '', /^https:\/\/(upload|thumb)\.wikimedia\.org\/[^?]+$/, `${o.id}: sin imagen de Commons (o con parámetros)`);
     assert.ok(o.imagen.licencia && o.imagen.pagina, `${o.id}: falta licencia o página de la imagen`);
   }
 });
