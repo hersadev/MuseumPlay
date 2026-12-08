@@ -10,6 +10,7 @@ import { $, mostrarFlotante } from './ui/util.js';
 let partida;
 let bloqueada = false; // la partida guardada es de una versión futura: no se sobrescribe
 let interfaz;
+let version = ''; // la dice el service worker, quizá antes de que exista la interfaz
 
 async function cargarJson(ruta) {
   const respuesta = await fetch(ruta);
@@ -93,7 +94,9 @@ async function registrarServiceWorker() {
   });
 
   sw.addEventListener('message', (evento) => {
-    if (evento.data?.tipo === 'version') interfaz?.ponerVersion(evento.data.version);
+    if (evento.data?.tipo !== 'version') return;
+    version = evento.data.version;
+    interfaz?.ponerVersion(version);
   });
 
   const registro = await sw.register('sw.js');
@@ -112,6 +115,8 @@ async function registrarServiceWorker() {
 }
 
 async function arrancar() {
+  // Lo primero: si el arranque falla, el aviso de versión nueva tiene que poder salir igual.
+  registrarServiceWorker().catch((error) => console.error('Service worker:', error));
   await cargarTextos('es');
   aplicarTextos();
   const contenido = await cargarContenido();
@@ -129,6 +134,7 @@ async function arrancar() {
     nueva,
   });
   interfaz.iniciar();
+  if (version) interfaz.ponerVersion(version);
 
   addEventListener('online', pintarRed);
   addEventListener('offline', pintarRed);
@@ -142,7 +148,6 @@ async function arrancar() {
 
   // Pide al navegador que no borre los datos por falta de espacio (importante en iOS).
   navigator.storage?.persist?.().catch(() => {});
-  registrarServiceWorker().catch((error) => console.error('Service worker:', error));
 }
 
 arrancar().catch((error) => {

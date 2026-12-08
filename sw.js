@@ -4,7 +4,7 @@
 // El navegador detecta que sw.js ha cambiado, instala la versión nueva y la app
 // muestra el aviso «Hay una versión nueva del juego».
 
-const VERSION = '0.1.0-dev.10';
+const VERSION = '0.1.0-dev.11';
 const CACHE = `mimuseo-${VERSION}`;
 // Las imágenes de las obras no cambian entre versiones: van en su propia caché, que no se borra.
 const CACHE_IMAGENES = 'imagenes-mimuseo';
@@ -74,19 +74,6 @@ self.addEventListener('message', (evento) => {
   if (tipo === 'version') evento.source?.postMessage({ tipo: 'version', version: VERSION });
 });
 
-// Contenido (data/*.json): se sirve la copia guardada y se actualiza por detrás.
-async function cacheYActualiza(peticion) {
-  const cache = await caches.open(CACHE);
-  const guardada = await cache.match(peticion);
-  const deRed = fetch(peticion)
-    .then((respuesta) => {
-      if (respuesta.ok) cache.put(peticion, respuesta.clone());
-      return respuesta;
-    })
-    .catch(() => guardada);
-  return guardada ?? deRed;
-}
-
 // Imágenes de Commons: primero la caché; si no está, se descarga y se guarda.
 async function imagen(peticion) {
   const cache = await caches.open(CACHE_IMAGENES);
@@ -97,9 +84,13 @@ async function imagen(peticion) {
   return respuesta;
 }
 
-// App: primero la caché; si no está, la red.
+// App y contenido (data/*.json): primero la caché de ESTA versión; si no está, la red.
+// Solo se mira la caché propia y nunca se reescribe: el código y los datos de una versión van
+// siempre juntos. (Antes, el contenido se actualizaba por detrás en la caché de la versión
+// vieja, y un código viejo con datos nuevos rompía el arranque.)
 async function primeroCache(peticion) {
-  const guardada = await caches.match(peticion, { ignoreSearch: true });
+  const cache = await caches.open(CACHE);
+  const guardada = await cache.match(peticion, { ignoreSearch: true });
   return guardada ?? fetch(peticion);
 }
 
@@ -115,13 +106,8 @@ self.addEventListener('fetch', (evento) => {
 
   if (request.mode === 'navigate') {
     evento.respondWith(
-      caches.match('index.html').then((guardada) => guardada ?? fetch(request)),
+      caches.open(CACHE).then((cache) => cache.match('index.html')).then((guardada) => guardada ?? fetch(request)),
     );
-    return;
-  }
-
-  if (url.pathname.includes('/data/')) {
-    evento.respondWith(cacheYActualiza(request));
     return;
   }
 
