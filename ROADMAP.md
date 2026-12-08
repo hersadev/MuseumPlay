@@ -180,6 +180,7 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 - [x] Libro de visitas con reseñas positivas y negativas, y hojas de sugerencias que llevan a la solución
 - [x] Ritmo realista: visitantes por hora según las obras expuestas, sin taquilla manual (no es un *clicker*), y equilibrio rehecho con `npm run simular`
 - [x] Dinamizador cultural: propuestas aleatorias de eventos y préstamos de obras con acogida incierta, prestigio que sube o baja, y opción de rechazar o cancelar (14 eventos en `data/eventos.json`)
+- [x] Estadísticas del museo (ritmo actual, de dónde salen los visitantes, colección e historia): panel lateral fijo en pantallas anchas y botón 📊 en la barra del móvil
 - [ ] Una semana jugando a diario sin perder la partida (condición para cerrar la fase)
 
 **Fase 2 · Jugadores y sincronización**
