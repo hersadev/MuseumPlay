@@ -1,0 +1,11 @@
+{
+  "name": "mi-museo",
+  "private": true,
+  "type": "module",
+  "description": "Juego idle web (PWA) de gestión de un museo. Sin build: se sirve tal cual.",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "servir": "python3 -m http.server 8080",
+    "iconos": "node herramientas/generar-iconos.js"
+  }
+}
