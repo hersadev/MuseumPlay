@@ -20,6 +20,10 @@ const PELO = ['#2d1b12', '#5a3a22', '#a0522d', '#d8b45f', '#888888', '#111111'];
 // El buzón de sugerencias del vestíbulo se puede tocar
 const TAQUILLA = { x: 28, w: 20 };
 const BUZON = { x: 21, y: 28, w: 6, h: 9 };
+// El dinamizador espera junto a la puerta cuando trae una propuesta, y la obra prestada ocupa el cartel
+const DINAMIZADOR = { x: 20, y: SUELO + 1, w: 7, h: 11 };
+const PRESTAMO = { x: 30, y: 11, w: 16, h: 12 };
+const BANDERINES = ['#e0245e', '#f0c96a', '#2e86de', '#27ae60', '#f39c12'];
 
 // Iconos de 5×5 para los bocadillos (1 = píxel pintado)
 const ICONOS = {
@@ -31,6 +35,9 @@ const ICONOS = {
   duda: { color: '#555555', filas: ['.111.', '1...1', '..11.', '.....', '..1..'] },
   puntos: { color: '#555555', filas: ['.....', '.....', '1.1.1', '.....', '.....'] },
   aburrido: { color: '#555555', filas: ['1111.', '..1..', '.1...', '1111.', '.....'] },
+  nota: { color: '#7a3fa0', filas: ['..111', '..1.1', '..1.1', '111.1', '11.11'] },
+  enfado: { color: '#a12a2a', filas: ['1...1', '.1.1.', '.....', '.111.', '1...1'] },
+  idea: { color: '#d4a017', filas: ['.111.', '11111', '.111.', '..1..', '.111.'] },
 };
 
 // Qué icono pone cara a cada queja
@@ -78,7 +85,7 @@ function posicionesHuecos(huecos) {
 
 const dentro = (zona, x, y) => x >= zona.x - 1 && x <= zona.x + zona.w + 1 && y >= zona.y - 1 && y <= zona.y + zona.h + 1;
 
-export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzon }) {
+export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzon, alTocarDinamizador }) {
   const lienzo = document.createElement('canvas');
   lienzo.className = 'escena-lienzo';
   lienzo.setAttribute('role', 'img');
@@ -92,6 +99,8 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
   let particulas = [];
   let quejas = []; // iconos de las quejas actuales, de la peor a la menos mala
   let animoPositivo = 0.5; // probabilidad de que un visitante esté contento
+  let evento = null; // evento o préstamo en curso
+  let hayPropuesta = false; // el dinamizador espera en el vestíbulo
   const miniaturas = new Map(); // clave → canvas pixelado (o null mientras carga)
   let activo = false;
   let ultimoFrame = 0;
@@ -147,6 +156,8 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
       salas.push({ id: sala.id, x, color: J.colorDeSala(c, p, sala.id) });
       x += ANCHO_SALA;
     }
+    const prestada = J.obraPrestada(p);
+    if (prestada) marcos.push({ ...PRESTAMO, sala: null, id: prestada, prestada: true });
     disposicion = { ancho: x, salas, marcos };
     const e = escala();
     lienzo.width = x;
@@ -164,6 +175,8 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
       const icono = ICONO_QUEJA[s.factor];
       return typeof icono === 'string' ? icono : icono?.[s.servicio] ?? 'duda';
     });
+    evento = p.programacion?.actual ?? null;
+    hayPropuesta = Boolean(p.programacion?.propuesta);
   }
 
   // ── Visitantes ──────────────────────────────────────────────────
@@ -211,7 +224,10 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
   function opinar(v) {
     if (Math.random() > 0.6) return;
     let icono;
-    if (Math.random() < animoPositivo || !quejas.length) {
+    if (evento && Math.random() < 0.4) {
+      // Lo que piensan del evento delata si está cuajando, antes incluso de que se sepa la acogida.
+      icono = Math.random() < (evento.acogida + 1) / 2 ? 'nota' : 'enfado';
+    } else if (Math.random() < animoPositivo || !quejas.length) {
       const rareza = c.obras.get(v.obra)?.rareza;
       icono = rareza === 'epica' || rareza === 'legendaria' ? 'asombro' : 'corazon';
     } else {
@@ -305,11 +321,44 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
     rect(36, 33, 4, 3, '#f1c9a5');
     rect(36, 32, 4, 1, '#2d1b12');
     rect(35, 36, 6, 4, '#2c4a6b');
-    // Cartel
+    // Cartel (si hay una obra prestada, se cuelga aquí en su lugar)
+    if (J.obraPrestada(p ?? {})) return;
     rect(28, 13, 20, 9, '#6b1d2a');
     rect(29, 14, 18, 7, '#f0c96a');
     rect(31, 16, 14, 1, '#6b1d2a');
     rect(31, 18, 10, 1, '#6b1d2a');
+  }
+
+  /** Guirnalda de banderines bajo la moldura mientras dura un evento. */
+  function dibujarBanderines() {
+    for (let x = 1, i = 0; x < disposicion.ancho - 2; x += 4, i++) {
+      const color = BANDERINES[i % BANDERINES.length];
+      rect(x, 9, 3, 1, color);
+      rect(x + 1, 10, 1, 1, color);
+    }
+    rect(0, 8, disposicion.ancho, 1, '#5b4636');
+  }
+
+  /** El dinamizador: chaleco naranja, carpeta y una bombilla encima cuando trae una idea. */
+  function dibujarDinamizador() {
+    const x = DINAMIZADOR.x + 3;
+    const y = DINAMIZADOR.y + 10;
+    rect(x - 1, y - 10, 3, 1, '#2d1b12');
+    rect(x - 1, y - 9, 3, 2, '#e0ac85');
+    rect(x - 2, y - 7, 5, 5, '#e67e22');
+    rect(x, y - 7, 1, 5, '#f5f6fa');
+    rect(x + 2, y - 6, 2, 3, '#f5f6fa'); // carpeta
+    rect(x - 1, y - 2, 1, 2, '#2c3e50');
+    rect(x + 1, y - 2, 1, 2, '#2c3e50');
+    rect(x - 2, y, 5, 1, 'rgba(0,0,0,0.18)');
+    if (Math.floor(reloj * 2) % 2 === 0) {
+      const bx = x - 3;
+      const by = y - 19;
+      rect(bx, by + 1, 7, 5, '#ffffff');
+      rect(bx + 1, by, 5, 7, '#ffffff');
+      rect(bx + 2, by + 7, 2, 1, '#ffffff');
+      icono('idea', bx + 1, by + 1);
+    }
   }
 
   function dibujarSala(sala) {
@@ -412,10 +461,12 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
     ctx.clearRect(0, 0, lienzo.width, lienzo.height);
     dibujarVestibulo();
     disposicion.salas.forEach(dibujarSala);
+    if (evento) dibujarBanderines();
     disposicion.marcos.forEach(dibujarMarco);
     dibujarSuelo();
     const ordenados = [...visitantes].sort((a, b) => a.y - b.y);
     ordenados.forEach(dibujarVisitante);
+    if (hayPropuesta) dibujarDinamizador();
     ordenados.forEach(dibujarBocadillo);
     dibujarParticulas();
   }
@@ -443,6 +494,7 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
     const r = lienzo.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * lienzo.width;
     const y = ((e.clientY - r.top) / r.height) * lienzo.height;
+    if (hayPropuesta && dentro(DINAMIZADOR, x, y)) return alTocarDinamizador();
     if (dentro(BUZON, x, y)) return alTocarBuzon();
     const m = disposicion.marcos.find((k) => dentro(k, x, y));
     if (!m) return;

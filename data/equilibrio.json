@@ -152,5 +152,46 @@
     "resenasGuardadas": 30,
     "resenaCadaVisitantes": 6,
     "resenasPorAusencia": 5
+  },
+  "prestigio": {
+    "efecto": 0.01,
+    "multiplicadorMinimo": 0.8
+  },
+  "dinamizador": {
+    "obrasMinimas": 3,
+    "primeraVisitaHoras": [
+      0.05,
+      0.25
+    ],
+    "visitaCadaHoras": [
+      12,
+      36
+    ],
+    "propuestaCaducaHoras": 24,
+    "revelarTrasHoras": 1,
+    "probabilidadPrestamo": 0.35,
+    "prestamo": {
+      "dias": [
+        2,
+        4
+      ],
+      "amplitud": {
+        "rara": 0.2,
+        "epica": 0.3,
+        "legendaria": 0.4
+      },
+      "sesgo": {
+        "rara": 0.15,
+        "epica": 0.3,
+        "legendaria": 0.45
+      }
+    },
+    "acogidaAzar": 0.9,
+    "acogidaNeutra": 0.15,
+    "prestigioExito": 5,
+    "prestigioFracaso": -1,
+    "prestigioCancelar": -3,
+    "resenasSobreEvento": 0.4,
+    "historial": 10
   }
 }

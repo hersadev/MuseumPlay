@@ -7,12 +7,14 @@
 import { Gran } from './numeros.js';
 
 /** Prepara el contenido cargado de data/ para consultarlo rápido. */
-export function crearContenido({ obras, salas, equilibrio }) {
+export function crearContenido({ obras, salas, equilibrio, eventos = [] }) {
   return {
     obras: new Map(obras.map((o) => [o.id, o])),
     listaObras: obras,
     salas: new Map(salas.map((s) => [s.id, s])),
     listaSalas: salas,
+    eventos: new Map(eventos.map((e) => [e.id, e])),
+    listaEventos: eventos,
     eq: equilibrio,
   };
 }
@@ -64,7 +66,11 @@ export function multiplicadorVisitantes(c, p) {
   return (1 + guias.efecto * p.mejoras.guias) * (1 + audioguias.efecto * p.mejoras.audioguias.length);
 }
 
-/** Visitantes por hora antes de mejoras, sumando las obras expuestas. */
+/** Obra prestada que el dinamizador ha traído al vestíbulo (null si no hay préstamo en curso). */
+export const obraPrestada = (p) => (p.programacion?.actual?.tipo === 'prestamo' ? p.programacion.actual.obra : null);
+
+/** Visitantes por hora antes de mejoras, sumando las obras expuestas. La prestada no suma por sí
+ * misma: su efecto es el del evento (más o menos visitantes según la acogida). */
 export function atractivoTotal(c, p) {
   let total = 0;
   for (const id of Object.keys(p.obras)) total += atractivoObra(c, p, id);
@@ -74,7 +80,24 @@ export function atractivoTotal(c, p) {
 /** Visitantes por hora sin contar la valoración (sirve para saber qué servicios espera el público). */
 export const visitantesBase = (c, p) => atractivoTotal(c, p) * multiplicadorVisitantes(c, p);
 
-export const visitantesPorHora = (c, p) => visitantesBase(c, p) * multiplicadorValoracion(c, p);
+export const visitantesPorHora = (c, p) =>
+  visitantesBase(c, p) * multiplicadorValoracion(c, p) * multiplicadorPrestigio(c, p) * multiplicadorEvento(p);
+
+// ── Prestigio y eventos ───────────────────────────────────────────────
+
+/** Cada punto de prestigio suma (o resta, si es negativo) un porcentaje de visitantes. */
+export function multiplicadorPrestigio(c, p) {
+  const { efecto, multiplicadorMinimo } = c.eq.prestigio;
+  return Math.max(multiplicadorMinimo, 1 + efecto * (p.prestigio ?? 0));
+}
+
+/** Efecto del evento en curso: + si gusta, − si no cuaja. La acogida va de −1 a 1. */
+export function efectoEvento(p) {
+  const actual = p.programacion?.actual;
+  return actual ? actual.acogida * actual.amplitud : 0;
+}
+
+export const multiplicadorEvento = (p) => 1 + efectoEvento(p);
 
 // ── Valoración de los visitantes ──────────────────────────────────────
 

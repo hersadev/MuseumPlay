@@ -3,6 +3,7 @@
 
 import * as J from '../juego.js';
 import { sugerencias } from '../opiniones.js';
+import * as D from '../dinamizador.js';
 import { t } from '../i18n.js';
 import { esc, attrsCoste, dinero, ritmo, miniatura, anio } from './util.js';
 
@@ -96,6 +97,8 @@ export function vistaMuseo(c, p) {
   const costeAbrir = J.costeAbrirSala(c, p);
 
   return `
+    ${tarjetaProgramacion(c, p, Date.now())}
+
     ${p.salas.map((s, i) => tarjetaSala(c, p, s, i)).join('')}
 
     ${almacen.length ? `<section class="bloque">
@@ -208,6 +211,7 @@ export function vistaMejoras(c, p) {
         <dt>${esc(t('estadisticas.visitantes'))}</dt><dd>${dinero(p.estadisticas.visitantes)}</dd>
         <dt>${esc(t('estadisticas.entradas'))}</dt><dd>${dinero(p.estadisticas.entradasGanadas)}</dd>
         <dt>${esc(t('estadisticas.obras'))}</dt><dd>${Object.keys(p.obras).length} / ${c.listaObras.length}</dd>
+        <dt>${esc(t('estadisticas.prestigio'))}</dt><dd>${String(p.prestigio ?? 0).replace('-', '−')}</dd>
       </dl>
     </section>`;
 }
@@ -256,7 +260,8 @@ export function hojaObra(c, p, id) {
 
   let acciones;
   if (!estado) {
-    acciones = botonCoste('adquirir', t('coleccion.adquirir'), J.costeAdquirir(c, p, id), `data-id="${esc(id)}"`);
+    acciones = `${J.obraPrestada(p) === id ? `<p class="nota">${esc(t('obra.prestada'))}</p>` : ''}
+      ${botonCoste('adquirir', t('coleccion.adquirir'), J.costeAdquirir(c, p, id), `data-id="${esc(id)}"`)}`;
   } else {
     const destinos = p.salas
       .filter((s) => s.id !== estado.sala && J.huecosLibres(p, s.id) > 0)
@@ -335,13 +340,15 @@ export function hojaBienvenida(c) {
     </form>`;
 }
 
-export function hojaAusencia({ segundos, tope, visitantes, entradas, resenas = 0 }) {
+export function hojaAusencia({ segundos, tope, visitantes, entradas, resenas = 0, terminado = null, propuesta = false, c = null }) {
   return `
     <h2>${esc(t('ausencia.titulo'))}</h2>
     <p>${esc(t('ausencia.tiempo', { tiempo: segundos }))}</p>
     <p class="cifra-ausencia">+${dinero(entradas)} <span>${esc(t('ausencia.entradas'))}</span></p>
     <p>${esc(t('ausencia.visitantes', { n: dinero(visitantes) }))}</p>
     ${resenas ? `<p>${esc(t('ausencia.resenas', { n: resenas }))}</p>` : ''}
+    ${terminado ? `<p>${esc(textoFinEvento(c, terminado))}</p>` : ''}
+    ${propuesta ? `<p>${esc(t('ausencia.propuesta'))}</p>` : ''}
     ${tope ? `<p class="nota">${esc(t('ausencia.tope', { horas: tope }))}</p>` : ''}
     <button class="boton" type="button" data-accion="cerrar-hoja" autofocus>${esc(t('ausencia.cobrar'))}</button>`;
 }
@@ -355,11 +362,13 @@ function variables(c, datos) {
     sala: datos.sala ? c.salas.get(datos.sala)?.nombre ?? '' : '',
     epoca: datos.epoca ? c.salas.get(datos.epoca)?.nombre ?? '' : '',
     servicio: datos.servicio ? t(`servicio.${datos.servicio}`) : '',
+    evento: datos.evento ? c.eventos.get(datos.evento)?.nombre ?? '' : '',
   };
 }
 
 export function textoResena(c, r) {
   const tono = r.positiva ? 'pos' : 'neg';
+  if (r.factor === 'evento' || r.factor === 'prestamo') return t(`resena.${r.factor}.${tono}.${r.variante}`, variables(c, r));
   const clave = r.factor === 'servicios' && !r.positiva
     ? `resena.servicios.neg.${r.servicio}.${r.variante}`
     : `resena.${r.factor}.${tono}.${r.variante}`;
@@ -409,6 +418,7 @@ export function hojaOpiniones(c, p) {
     <p class="nota">${esc(hayObras
       ? t(pct >= 0 ? 'opiniones.efectoMas' : 'opiniones.efectoMenos', { pct: Math.abs(pct) })
       : t('opiniones.sinObras'))}</p>
+    <p class="nota">${esc(textoPrestigio(c, p))}</p>
 
     <h3>${esc(t('opiniones.factores'))}</h3>
     <ul class="factores">${barras}</ul>
@@ -418,4 +428,100 @@ export function hojaOpiniones(c, p) {
 
     <h3>${esc(t('opiniones.libro'))}</h3>
     ${resenas ? `<ul class="resenas">${resenas}</ul>` : `<p class="nota">${esc(t('opiniones.libroVacio'))}</p>`}`;
+}
+
+// ── Dinamizador: propuestas y eventos ─────────────────────────────────
+
+const pctAbs = (x) => Math.round(Math.abs(x) * 100);
+
+/** «La noche de los museos» o «el préstamo de «Las Meninas»», para usar dentro de una frase. */
+export function nombreProgramacion(c, item) {
+  if (item.tipo === 'prestamo') return t('programacion.prestamoNombre', { obra: c.obras.get(item.obra)?.titulo ?? '' });
+  return `«${c.eventos.get(item.id)?.nombre ?? item.id}»`;
+}
+
+const mayuscula = (texto) => texto.charAt(0).toUpperCase() + texto.slice(1);
+
+function duracion(ms) {
+  const h = Math.max(0, Math.ceil(ms / 3600e3));
+  if (h >= 24) {
+    const dias = Math.floor(h / 24);
+    const resto = h % 24;
+    return resto ? t('tiempo.diasHoras', { d: dias, h: resto }) : t(dias === 1 ? 'tiempo.dia' : 'tiempo.dias', { n: dias });
+  }
+  return t('tiempo.soloHoras', { h: Math.max(1, h) });
+}
+
+const dias = (n) => t(n === 1 ? 'tiempo.dia' : 'tiempo.dias', { n });
+
+export function textoPrestigio(c, p) {
+  const puntos = p.prestigio ?? 0;
+  const pct = Math.round((J.multiplicadorPrestigio(c, p) - 1) * 100);
+  return t('prestigio.texto', { n: String(puntos).replace('-', '−'), efecto: `${pct >= 0 ? '+' : '−'}${Math.abs(pct)}` });
+}
+
+export function textoFinEvento(c, entrada) {
+  const n = entrada.prestigio > 0 ? `+${entrada.prestigio}` : String(entrada.prestigio).replace('-', '−');
+  return t('programacion.termina', { nombre: nombreProgramacion(c, entrada), resultado: t(`resultado.${entrada.resultado}`, { n }) });
+}
+
+/** Tarjeta de la vista Museo: propuesta pendiente o evento en curso (o nada). */
+function tarjetaProgramacion(c, p, ahora) {
+  const prog = p.programacion;
+  if (prog.propuesta) {
+    return `<section class="programacion programacion-propuesta">
+      <p class="programacion-titulo">💡 ${esc(t('programacion.propuestaTitulo'))}</p>
+      <p>${esc(mayuscula(nombreProgramacion(c, prog.propuesta)))}</p>
+      <button class="boton" type="button" data-accion="ver-propuesta">${esc(t('programacion.verPropuesta'))}</button>
+    </section>`;
+  }
+  const actual = prog.actual;
+  if (!actual) return '';
+  let acogida;
+  if (!D.acogidaRevelada(c, p, ahora)) acogida = t('programacion.pronto');
+  else {
+    const resultado = D.resultadoDe(c, actual.acogida);
+    const pct = pctAbs(J.efectoEvento(p));
+    acogida = t(`programacion.acogida.${resultado}`, { pct });
+  }
+  const coste = String(c.eq.dinamizador.prestigioCancelar).replace('-', '−');
+  return `<section class="programacion programacion-${D.acogidaRevelada(c, p, ahora) ? D.resultadoDe(c, actual.acogida) : 'pronto'}">
+    <p class="programacion-titulo">🎉 ${esc(mayuscula(nombreProgramacion(c, actual)))}</p>
+    <p class="nota">${esc(t('programacion.quedan', { tiempo: duracion(Date.parse(actual.fin) - ahora) }))}</p>
+    <p>${esc(acogida)}</p>
+    <button class="boton boton-secundario" type="button" data-accion="cancelar-evento">${esc(t('programacion.cancelar', { n: coste }))}</button>
+  </section>`;
+}
+
+export function hojaPropuesta(c, p) {
+  const prop = p.programacion.propuesta;
+  if (!prop) return `<p>${esc(t('propuesta.yaNo'))}</p>`;
+  const { amplitud } = D.caracteristicas(c, prop);
+  const coste = Math.abs(c.eq.dinamizador.prestigioCancelar);
+  let cuerpo;
+  if (prop.tipo === 'prestamo') {
+    const def = c.obras.get(prop.obra);
+    cuerpo = `
+      <figure class="obra-grande">${imagenObra(def, 500, 'obra-grande-img')}</figure>
+      <h2>${esc(t('propuesta.prestamoTitulo', { obra: def.titulo }))}</h2>
+      <p class="obra-autor">${esc(def.autor)} · ${esc(anio(def.anio))} · ${etiquetaRareza(c, def.rareza)}</p>
+      <p>${esc(t('propuesta.prestamoTexto', { museo: def.museoReferencia, dias: dias(prop.dias) }))}</p>`;
+  } else {
+    const evento = c.eventos.get(prop.id);
+    cuerpo = `
+      <h2>${esc(t('propuesta.eventoTitulo', { nombre: evento.nombre }))}</h2>
+      <p>${esc(evento.descripcion)}</p>
+      <p>${esc(t('propuesta.duracion', { dias: dias(prop.dias) }))}</p>`;
+  }
+  return `
+    <p class="programacion-titulo">💡 ${esc(t('propuesta.intro'))}</p>
+    ${cuerpo}
+    <p>${esc(t('propuesta.potencial', { pct: pctAbs(amplitud) }))}</p>
+    <blockquote class="cita-dinamizador">${esc(t(`propuesta.confianza.${D.confianza(c, prop)}`))}</blockquote>
+    <p class="nota">${esc(t('propuesta.nota', { n: coste }))}</p>
+    <p class="nota">${esc(t('propuesta.caduca', { tiempo: duracion(Date.parse(prop.caduca) - Date.now()) }))}</p>
+    <div class="acciones-hoja">
+      <button class="boton" type="button" data-accion="aceptar-propuesta">${esc(t('propuesta.aceptar'))}</button>
+      <button class="boton boton-secundario" type="button" data-accion="rechazar-propuesta">${esc(t('propuesta.rechazar'))}</button>
+    </div>`;
 }

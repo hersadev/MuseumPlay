@@ -5,6 +5,8 @@
 //
 // El jugador es voraz: compra siempre lo que más ingresos por hora da por cada entrada
 // que cuesta, y si no le llega, espera a poder pagarlo. Al volver cobra la ausencia (con tope).
+// Acepta todas las propuestas del dinamizador y cancela las que no cuajan si aún les queda
+// más de un día. El azar va con semilla para que dos ejecuciones den lo mismo.
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -12,14 +14,44 @@ import { dirname, join } from 'node:path';
 import { Gran, formatear } from '../js/numeros.js';
 import { partidaNueva } from '../js/estado.js';
 import * as J from '../js/juego.js';
+import * as D from '../js/dinamizador.js';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const leer = (f) => JSON.parse(readFileSync(join(raiz, 'data', f), 'utf8'));
-const c = J.crearContenido({ obras: leer('obras.json'), salas: leer('salas.json'), equilibrio: leer('equilibrio.json') });
+const c = J.crearContenido({ obras: leer('obras.json'), salas: leer('salas.json'), equilibrio: leer('equilibrio.json'), eventos: leer('eventos.json') });
 
 const dias = Number(process.argv[2] ?? 30);
 const minutosAlDia = Number(process.argv[3] ?? 10);
 const HORAS_FUERA = 24;
+const HORA = 3600e3;
+
+let semilla = 12345;
+const azar = () => {
+  semilla = (semilla * 1103515245 + 12345) % 2147483648;
+  return semilla / 2147483648;
+};
+let reloj = 0; // ms desde el inicio de la partida
+const eventos = { aceptados: 0, exitos: 0, fracasos: 0, cancelados: 0 };
+
+function avanzar(contados, reales = contados) {
+  reloj += reales * 1000;
+  const r = D.avanzarConProgramacion(c, p, { contados, reales, ahora: reloj, azar });
+  if (r.terminado) {
+    if (r.terminado.resultado === 'exito') eventos.exitos += 1;
+    if (r.terminado.resultado === 'fracaso') eventos.fracasos += 1;
+  }
+}
+
+function atenderDinamizador() {
+  const prog = p.programacion;
+  if (prog.propuesta && D.aceptarPropuesta(c, p, reloj, { azar }).ok) eventos.aceptados += 1;
+  const actual = prog.actual;
+  if (actual && D.acogidaRevelada(c, p, reloj) && D.resultadoDe(c, actual.acogida) === 'fracaso'
+    && Date.parse(actual.fin) - reloj > 24 * HORA) {
+    D.cancelarEvento(c, p, reloj, { azar });
+    eventos.cancelados += 1;
+  }
+}
 
 const p = partidaNueva(new Date(0), { entradasIniciales: c.eq.entradasIniciales });
 J.abrirSala(c, p, c.listaSalas[3].id); // empieza por el Siglo de Oro, como haría mucha gente
@@ -115,6 +147,7 @@ const resumen = () => {
     `${formatear(J.visitantesPorHora(c, p), { decimales: 1 }).padStart(9)} visit./h`,
     `${formatear(J.ingresosPorHora(c, p), { decimales: 1 }).padStart(9)} entr./h`,
     `${J.valoracion(c, p).toFixed(1)}★`,
+    `prestigio ${p.prestigio}`,
     `salas ${p.salas.length}`,
     `obras ${Object.keys(p.obras).length} (${Object.entries(porRareza).map(([r, n]) => `${r[0]}${n}`).join(' ')})`,
     `recupera ${(() => { const o = opciones()[0]; return o ? `${(1 / o.rinde).toFixed(1)} h` : '—'; })()}`,
@@ -124,11 +157,15 @@ const resumen = () => {
 
 console.log(`Simulación: ${dias} días, ${minutosAlDia} min al día, ${c.listaObras.length} obras en el catálogo\n`);
 for (let dia = 1; dia <= dias; dia++) {
-  for (let s = 0; s < minutosAlDia * 60; s++) {
-    J.avanzar(c, p, 1);
-    if (s % 60 === 0) comprarLoQuePuedas();
+  atenderDinamizador();
+  for (let minuto = 0; minuto < minutosAlDia; minuto++) {
+    comprarLoQuePuedas();
+    avanzar(60);
+    atenderDinamizador();
   }
-  J.avanzar(c, p, Math.min(HORAS_FUERA, c.eq.ausenciaMaximaHoras) * 3600);
+  const fuera = HORAS_FUERA * 3600 - minutosAlDia * 60;
+  avanzar(Math.min(fuera, c.eq.ausenciaMaximaHoras * 3600), fuera);
   comprarLoQuePuedas();
   if (dia <= 7 || dia % 5 === 0) console.log(`día ${String(dia).padStart(2)} · ${resumen()}`);
 }
+console.log(`\nDinamizador: ${eventos.aceptados} propuestas aceptadas · ${eventos.exitos} éxitos · ${eventos.fracasos} fracasos · ${eventos.cancelados} cancelados`);

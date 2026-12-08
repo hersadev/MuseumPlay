@@ -8,12 +8,15 @@ import { $, $$, mostrarFlotante, ocultarFlotante } from './util.js';
 import * as V from './vistas.js';
 import { crearEscena } from './escena.js';
 import { recibirOpiniones, marcarLeidas } from '../opiniones.js';
+import * as D from '../dinamizador.js';
 
 const AUSENCIA_MINIMA_PARA_AVISAR = 60; // segundos
 const MOTIVOS = {
   sin_entradas: 'error.sinEntradas',
   sala_llena: 'error.salaLlena',
   sala_cerrada: 'error.salaCerrada',
+  evento_en_curso: 'error.eventoEnCurso',
+  ya_la_tienes: 'error.prestamoComprada',
   nombre_vacio: 'error.nombreVacio',
 };
 
@@ -35,6 +38,7 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
     alTocarObra: (id) => abrirHoja({ tipo: 'obra', id }),
     alTocarHueco: (sala) => abrirHoja({ tipo: 'elegir', sala }),
     alTocarBuzon: () => abrirOpiniones(),
+    alTocarDinamizador: () => abrirHoja({ tipo: 'propuesta' }),
   });
 
   /** La escena solo se anima cuando se ve: pestaña Museo, app en primer plano y sin hoja abierta. */
@@ -80,6 +84,7 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
     else if (tipo === 'elegir') cuerpoHoja.innerHTML = V.hojaElegirObra(c, p, sala);
     else if (tipo === 'pintar') cuerpoHoja.innerHTML = V.hojaPintar(c, p, sala);
     else if (tipo === 'opiniones') cuerpoHoja.innerHTML = V.hojaOpiniones(c, p);
+    else if (tipo === 'propuesta') cuerpoHoja.innerHTML = V.hojaPropuesta(c, p);
     actualizarBotones();
   }
 
@@ -162,6 +167,28 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
 
   const acciones = {
     opiniones: abrirOpiniones,
+    'ver-propuesta': () => abrirHoja({ tipo: 'propuesta' }),
+    'aceptar-propuesta': () => {
+      const p = partida();
+      const nombre = p.programacion.propuesta && V.nombreProgramacion(c, p.programacion.propuesta);
+      const r = D.aceptarPropuesta(c, p, Date.now());
+      if (r.ok) cerrarHoja();
+      resultado(r, r.ok ? t('aviso.eventoEmpieza', { nombre }) : null);
+      if (r.ok && J.obraPrestada(p)) escena.celebrar({ obra: J.obraPrestada(p) });
+    },
+    'rechazar-propuesta': () => {
+      const r = D.rechazarPropuesta(c, partida(), Date.now());
+      if (r.ok) cerrarHoja();
+      resultado(r, t('aviso.propuestaRechazada'));
+    },
+    'cancelar-evento': () => {
+      const p = partida();
+      if (!p.programacion.actual) return;
+      const n = Math.abs(c.eq.dinamizador.prestigioCancelar);
+      if (!confirm(t('programacion.cancelarConfirmar', { nombre: V.nombreProgramacion(c, p.programacion.actual), n }))) return;
+      const r = D.cancelarEvento(c, p, Date.now());
+      resultado(r, r.ok ? V.textoFinEvento(c, r) : null);
+    },
     ir: ({ destino, sala }) => {
       cerrarHoja();
       if (destino === 'coleccion') ui.filtro = sala ?? '';
@@ -279,7 +306,7 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
   function cobrarAusencia(ahora = Date.now()) {
     const p = partida();
     const { contados, reales } = J.segundosAusente(c, p, ahora);
-    const ganado = J.avanzar(c, p, contados);
+    const ganado = D.avanzarConProgramacion(c, p, { contados, reales, ahora });
     const resenas = recibirOpiniones(c, p, ganado.visitantes, { maximo: c.eq.valoracion.resenasPorAusencia, repartirEn: contados, ahora: new Date(ahora) });
     p.ultimoTick = new Date(ahora).toISOString();
     if (reales >= AUSENCIA_MINIMA_PARA_AVISAR && ganado.entradas.mayorQue(0) && !ui.hoja) {
@@ -289,7 +316,12 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
         visitantes: ganado.visitantes,
         entradas: ganado.entradas,
         resenas,
+        terminado: ganado.terminado,
+        propuesta: ganado.propuesta,
+        c,
       }));
+    } else {
+      avisarProgramacion(ganado);
     }
     guardar();
   }
@@ -303,13 +335,31 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
   // El bucle avanza por tiempo real. Si la pestaña se congela (móvil en segundo plano),
   // el salto se trata como una ausencia, con su tope.
   let ultimo = Date.now();
+  let acogidaVista = false;
+
+  /** Avisa de lo que ha hecho el dinamizador: un evento que acaba o una propuesta nueva. */
+  function avisarProgramacion({ terminado, propuesta }) {
+    if (terminado) avisar(V.textoFinEvento(c, terminado));
+    else if (propuesta) avisar(t('aviso.dinamizador'));
+  }
+
   function bucle() {
     const ahora = Date.now();
     const segundos = (ahora - ultimo) / 1000;
     ultimo = ahora;
-    if (segundos > 5) cobrarAusencia(ahora);
-    else {
-      const { visitantes } = J.avanzar(c, partida(), segundos);
+    if (segundos > 5) {
+      cobrarAusencia(ahora);
+      pintarTodo();
+    } else {
+      const cambios = D.avanzarConProgramacion(c, partida(), { contados: segundos, ahora });
+      const { visitantes } = cambios;
+      const revelada = D.acogidaRevelada(c, partida(), ahora);
+      if (cambios.terminado || cambios.propuesta || cambios.caducada || revelada !== acogidaVista) {
+        acogidaVista = revelada;
+        guardar();
+        pintarTodo();
+        avisarProgramacion(cambios);
+      }
       if (recibirOpiniones(c, partida(), visitantes, { maximo: 1, ahora: new Date(ahora) }) && ui.hoja?.tipo === 'opiniones') {
         marcarLeidas(partida());
       }

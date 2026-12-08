@@ -702,6 +702,11 @@ textarea {
   margin-top: 0.5rem;
 }
 
+/* El primer título no se mete debajo del botón de cerrar. */
+.hoja-cuerpo > :first-child:not(.obra-grande) {
+  padding-right: 2.75rem;
+}
+
 .obra-grande {
   margin: -1.25rem -1rem 0;
 }
@@ -947,4 +952,46 @@ textarea {
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: baseline;
+}
+
+/* ── Dinamizador: propuestas y eventos ──────────────────────────── */
+
+.programacion {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--borde);
+  border-left: 5px solid var(--dorado);
+  border-radius: 0.75rem;
+  background: var(--papel-claro);
+}
+
+.programacion p {
+  margin: 0.2rem 0 0.5rem;
+}
+
+.programacion-titulo {
+  font-family: var(--fuente-titulo);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--granate);
+}
+
+.programacion-propuesta {
+  background: #fff8e6;
+  border-left-color: #e67e22;
+}
+
+.programacion-exito {
+  border-left-color: var(--exito);
+}
+
+.programacion-fracaso {
+  border-left-color: var(--peligro);
+}
+
+.cita-dinamizador {
+  margin: 0.75rem 0;
+  padding: 0.6rem 0.9rem;
+  border-left: 4px solid #e67e22;
+  background: #fff8e6;
+  font-style: italic;
 }

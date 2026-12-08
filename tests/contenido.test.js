@@ -63,5 +63,9 @@ test('hay texto para cada reseña, sugerencia y factor de la valoración', async
     }
   }
   for (const s of servicios) claves.push(`servicio.${s}`);
+  for (const tipo of ['evento', 'prestamo']) for (const tono of ['pos', 'neg']) for (let v = 0; v < VARIANTES; v++) claves.push(`resena.${tipo}.${tono}.${v}`);
+  for (const r of ['exito', 'fracaso', 'neutro']) claves.push(`programacion.acogida.${r}`, `resultado.${r}`);
+  for (const n of ['alta', 'media', 'baja']) claves.push(`propuesta.confianza.${n}`);
+  claves.push('resultado.cancelado');
   assert.deepEqual(claves.filter((k) => !(k in textos)), []);
 });

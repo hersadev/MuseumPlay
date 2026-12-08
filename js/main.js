@@ -18,12 +18,13 @@ async function cargarJson(ruta) {
 }
 
 async function cargarContenido() {
-  const [obras, salas, equilibrio] = await Promise.all([
+  const [obras, salas, equilibrio, eventos] = await Promise.all([
     cargarJson('data/obras.json'),
     cargarJson('data/salas.json'),
     cargarJson('data/equilibrio.json'),
+    cargarJson('data/eventos.json'),
   ]);
-  return crearContenido({ obras, salas, equilibrio });
+  return crearContenido({ obras, salas, equilibrio, eventos });
 }
 
 function mostrarError(texto) {

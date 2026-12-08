@@ -1,0 +1,114 @@
+[
+  {
+    "id": "noche-de-los-museos",
+    "nombre": "La noche de los museos",
+    "descripcion": "Abrir de noche con música en directo y visitas a la luz de linternas.",
+    "dias": [1, 2],
+    "amplitud": 0.5,
+    "sesgo": 0.4
+  },
+  {
+    "id": "taller-infantil",
+    "nombre": "Taller infantil de pintura",
+    "descripcion": "Niños y niñas copian las obras de las salas con sus propios pinceles.",
+    "dias": [3, 5],
+    "amplitud": 0.25,
+    "sesgo": 0.3
+  },
+  {
+    "id": "musica-antigua",
+    "nombre": "Conciertos de música antigua",
+    "descripcion": "Un cuarteto toca piezas de la época de las obras entre las salas.",
+    "dias": [2, 4],
+    "amplitud": 0.3,
+    "sesgo": 0.1
+  },
+  {
+    "id": "visitas-teatralizadas",
+    "nombre": "Visitas teatralizadas",
+    "descripcion": "Actores vestidos de época cuentan la historia de las obras como si la hubieran vivido.",
+    "dias": [3, 6],
+    "amplitud": 0.35,
+    "sesgo": 0.25
+  },
+  {
+    "id": "arte-contemporaneo",
+    "nombre": "Instalación de arte contemporáneo",
+    "descripcion": "Un artista joven expone piezas actuales que dialogan con las obras clásicas. O te encanta o no lo soportas.",
+    "dias": [4, 7],
+    "amplitud": 0.45,
+    "sesgo": -0.1
+  },
+  {
+    "id": "yoga-entre-obras",
+    "nombre": "Yoga entre obras de arte",
+    "descripcion": "Sesiones de yoga a primera hora, antes de abrir, rodeados de cuadros.",
+    "dias": [3, 5],
+    "amplitud": 0.25,
+    "sesgo": -0.05
+  },
+  {
+    "id": "escape-room",
+    "nombre": "Escape room en el museo",
+    "descripcion": "Grupos que resuelven enigmas escondidos en las obras para salir a tiempo.",
+    "dias": [3, 6],
+    "amplitud": 0.4,
+    "sesgo": 0.15
+  },
+  {
+    "id": "cine-de-verano",
+    "nombre": "Ciclo de cine en el patio",
+    "descripcion": "Películas sobre pintores y artistas, proyectadas al caer la tarde.",
+    "dias": [3, 5],
+    "amplitud": 0.25,
+    "sesgo": 0.1
+  },
+  {
+    "id": "concurso-fotografia",
+    "nombre": "Concurso de fotografía",
+    "descripcion": "Se permiten las fotos y se premia la mejor imagen del museo compartida en redes.",
+    "dias": [4, 7],
+    "amplitud": 0.3,
+    "sesgo": 0.2
+  },
+  {
+    "id": "fiesta-de-epoca",
+    "nombre": "Fiesta de disfraces de época",
+    "descripcion": "Entrada especial para quien venga vestido como en alguno de los cuadros.",
+    "dias": [1, 2],
+    "amplitud": 0.45,
+    "sesgo": 0.05
+  },
+  {
+    "id": "rodaje",
+    "nombre": "Rodaje de una película",
+    "descripcion": "Una productora quiere rodar escenas en las salas. Da que hablar, pero molesta a quien viene a ver arte.",
+    "dias": [2, 4],
+    "amplitud": 0.4,
+    "sesgo": -0.15
+  },
+  {
+    "id": "cata-y-arte",
+    "nombre": "Cata de vinos y arte",
+    "descripcion": "Cada vino acompaña a una obra de su misma tierra y su misma época.",
+    "dias": [2, 3],
+    "amplitud": 0.3,
+    "sesgo": 0
+  },
+  {
+    "id": "realidad-virtual",
+    "nombre": "Gafas de realidad virtual",
+    "descripcion": "Gafas para entrar dentro de los cuadros y ver cómo se pintaron.",
+    "dias": [5, 7],
+    "amplitud": 0.3,
+    "sesgo": 0.05
+  },
+  {
+    "id": "tertulias",
+    "nombre": "Tertulias con historiadores",
+    "descripcion": "Charlas tranquilas al final del día sobre las obras de la colección.",
+    "dias": [3, 5],
+    "amplitud": 0.2,
+    "sesgo": 0.1
+  }
+]

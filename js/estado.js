@@ -33,6 +33,9 @@ export class ErrorPartida extends Error {
  *   salas: [{ id, huecos, color }] salas abiertas, en el orden del recorrido que elige el jugador
  *   obras: { [id]: { nivel, sala } } obras adquiridas; sala = null si están en el almacén
  *   mejoras.guias|cafeteria|tienda niveles; mejoras.audioguias = idiomas comprados
+ *   opiniones                    libro de visitas y quejas sin leer
+ *   prestigio                    puntos que suben o bajan con los eventos; cada uno da un % de visitantes
+ *   programacion                 visitas del dinamizador: propuesta pendiente, evento en curso e historial
  */
 export function partidaNueva(ahora = new Date(), { entradasIniciales = 0 } = {}) {
   const iso = ahora.toISOString();
@@ -47,6 +50,8 @@ export function partidaNueva(ahora = new Date(), { entradasIniciales = 0 } = {})
     mejoras: { guias: 0, cafeteria: 0, tienda: 0, audioguias: [] },
     estadisticas: { visitantes: 0, entradasGanadas: Gran.CERO },
     opiniones: { resenas: [], sinLeer: 0, visitantesDesdeResena: 0 },
+    prestigio: 0,
+    programacion: { proximaVisita: null, propuesta: null, actual: null, historial: [] },
     restauraciones: [],
     visitantesPorPais: {},
     sedes: { actual: null, completadas: [] },
@@ -85,7 +90,7 @@ export function hidratar(datos) {
   const base = partidaNueva();
   const p = { ...base, ...datos };
   // Los objetos anidados también se completan, por si les faltan campos.
-  for (const clave of ['museo', 'mejoras', 'estadisticas', 'opiniones', 'sedes', 'racha']) {
+  for (const clave of ['museo', 'mejoras', 'estadisticas', 'opiniones', 'programacion', 'sedes', 'racha']) {
     p[clave] = { ...base[clave], ...(datos[clave] ?? {}) };
   }
   p.entradas = Gran.de(p.entradas ?? 0);

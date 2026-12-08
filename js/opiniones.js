@@ -91,6 +91,21 @@ function detalles(c, p, factor, positiva, azar) {
  */
 export function generarResena(c, p, { azar = Math.random, ahora = new Date() } = {}) {
   if (!Object.values(p.obras).some((o) => o.sala)) return null;
+  const firma = () => ({ autor: `${elegir(NOMBRES, azar)} · ${elegir(CIUDADES, azar)}`, fecha: ahora.toISOString() });
+  // Mientras dura un evento o un préstamo, parte del público habla de él: así se nota si cuaja.
+  const evento = p.programacion?.actual;
+  if (evento && azar() < c.eq.dinamizador.resenasSobreEvento) {
+    const positiva = azar() < (evento.acogida + 1) / 2;
+    return {
+      factor: evento.tipo,
+      positiva,
+      variante: Math.floor(azar() * VARIANTES),
+      estrellas: positiva ? 4 + Math.round(azar()) : 1 + Math.round(azar()),
+      ...firma(),
+      evento: evento.id,
+      ...(evento.obra ? { obra: evento.obra } : {}),
+    };
+  }
   const factores = J.factoresValoracion(c, p);
   for (let intento = 0; intento < 4; intento++) {
     const factor = elegirFactor(c, factores, azar);
@@ -102,8 +117,7 @@ export function generarResena(c, p, { azar = Math.random, ahora = new Date() } =
       positiva,
       variante: Math.floor(azar() * VARIANTES),
       estrellas: positiva ? 4 + Math.round(azar()) : 1 + Math.round(azar()),
-      autor: `${elegir(NOMBRES, azar)} · ${elegir(CIUDADES, azar)}`,
-      fecha: ahora.toISOString(),
+      ...firma(),
       ...extra,
     };
   }
