@@ -8,7 +8,9 @@
 // El reloj es un calendario real (empieza un lunes) y el museo mantiene el horario inicial,
 // tras la jornada de inauguración.
 // Acepta todas las propuestas del dinamizador y cancela las que no cuajan si aún les queda
-// más de un día. El azar va con semilla para que dos ejecuciones den lo mismo.
+// más de un día. Las ampliaciones y lo que se descuelga se encargan y los operarios lo hacen
+// con el museo cerrado; al entrar cada día, el jugador cuelga lo que espera en el almacén.
+// El azar va con semilla para que dos ejecuciones den lo mismo.
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +19,9 @@ import { Gran, formatear } from '../js/numeros.js';
 import { partidaNueva } from '../js/estado.js';
 import * as J from '../js/juego.js';
 import * as D from '../js/dinamizador.js';
+import { avanzarTiempo } from '../js/tiempo.js';
 import * as H from '../js/horario.js';
+import * as T from '../js/trabajos.js';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const leer = (f) => JSON.parse(readFileSync(join(raiz, 'data', f), 'utf8'));
@@ -41,7 +45,7 @@ const eventos = { aceptados: 0, exitos: 0, fracasos: 0, cancelados: 0 };
 function avanzar(segundos) {
   const desde = Math.max(reloj, reloj + segundos * 1000 - c.eq.ausenciaMaximaHoras * HORA);
   reloj += segundos * 1000;
-  const r = D.avanzarConProgramacion(c, p, { desde, ahora: reloj, azar });
+  const r = avanzarTiempo(c, p, { desde, ahora: reloj, azar });
   if (r.terminado) {
     if (r.terminado.resultado === 'exito') eventos.exitos += 1;
     if (r.terminado.resultado === 'fracaso') eventos.fracasos += 1;
@@ -87,9 +91,11 @@ function opciones() {
     // Si no cabe en ningún sitio, el coste incluye abrir su sala o ampliar la más barata.
     let extra = Gran.CERO;
     let preparar = () => {};
+    let encargar = null; // lo mismo, pero de verdad: con trabajos que esperan al cierre
     if (!huecoLibre(p) && J.huecosLibres(p, obra.sala) <= 0) {
       const abrir = !J.salaDeLaPartida(p, obra.sala) && J.costeAbrirSala(c, p);
       const ampliables = p.salas
+        .filter((s) => !T.trabajoDeSala(p, s.id, 'ampliar'))
         .map((s) => ({ id: s.id, coste: J.costeAmpliarSala(c, p, s.id) }))
         .filter((s) => s.coste)
         .sort((a, b) => a.coste.comparar(b.coste));
@@ -99,17 +105,21 @@ function opciones() {
       } else if (ampliables[0]) {
         extra = ampliables[0].coste;
         preparar = (q) => J.ampliarSala(c, q, ampliables[0].id);
+        encargar = (q) => T.ampliarSala(c, q, ampliables[0].id);
       } else {
         // Museo lleno: la nueva sustituye a la obra expuesta que menos atrae.
         const peor = Object.keys(p.obras)
           .filter((id) => p.obras[id].sala)
           .sort((a, b) => J.atractivoObra(c, p, a) - J.atractivoObra(c, p, b))[0];
         if (!peor) continue;
+        if (T.trabajoDeObra(p, peor)) continue;
         preparar = (q) => J.retirar(q, peor);
+        encargar = (q) => T.descolgarObra(c, q, peor);
       }
     }
-    const hacer = (q) => {
-      preparar(q);
+    // Para valorar la compra se hace todo al momento; de verdad, lo que va con el museo cerrado se encarga.
+    const hacer = (q, real = false) => {
+      (real && encargar ? encargar : preparar)(q);
       J.adquirir(c, q, obra.id);
       if (!q.obras[obra.id].sala) {
         const destino = J.huecosLibres(q, obra.sala) > 0 ? obra.sala : huecoLibre(q);
@@ -132,13 +142,23 @@ function opciones() {
     .sort((a, b) => b.rinde - a.rinde);
 }
 
+/** Cuelga lo que espera en el almacén (lo que más atrae primero) en su sala o en cualquier hueco. */
+function colgarAlmacen() {
+  const almacen = J.obrasEnAlmacen(p).sort((a, b) => J.atractivoEn(c, p, b, c.obras.get(b).sala) - J.atractivoEn(c, p, a, c.obras.get(a).sala));
+  for (const id of almacen) {
+    const destino = J.huecosLibres(p, c.obras.get(id).sala) > 0 ? c.obras.get(id).sala : p.salas.find((s) => J.huecosLibres(p, s.id) > 0)?.id;
+    if (destino) J.exponer(p, id, destino);
+  }
+}
+
 function comprarLoQuePuedas() {
+  colgarAlmacen();
   for (let i = 0; i < 50; i++) {
     const mejor = opciones()[0];
     if (!mejor || p.entradas.menorQue(mejor.coste)) return;
     const antes = p.entradas;
     p.entradas = Gran.de(1e300); // las acciones cobran por su cuenta; aquí se cobra el total del paquete
-    mejor.hacer(p);
+    mejor.hacer(p, true);
     p.entradas = antes.menos(mejor.coste);
   }
 }

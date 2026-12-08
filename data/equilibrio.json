@@ -63,10 +63,6 @@
     },
     "publico": {
       "mananaHasta": 14,
-      "vacacionesEscolares": [
-        7,
-        8
-      ],
       "laborableManana": {
         "escolares": 0.45,
         "adultos": 0.35,
@@ -85,6 +81,46 @@
         "turistas": 0.35,
         "familias": 0.45
       }
+    }
+  },
+  "calendario": {
+    "afluenciaFestivo": 1.3,
+    "afluenciaPuente": 1.2,
+    "vacacionesEscolares": [
+      "verano",
+      "navidad",
+      "semana-santa"
+    ],
+    "fechas": {
+      "verano": {
+        "afluencia": 1.2,
+        "publico": {
+          "turistas": 0.35
+        }
+      },
+      "navidad": {
+        "afluencia": 1.15,
+        "publico": {
+          "familias": 0.25
+        }
+      },
+      "semana-santa": {
+        "afluencia": 1.3,
+        "publico": {
+          "turistas": 0.3
+        }
+      },
+      "dia-museos": {
+        "afluencia": 2
+      }
+    }
+  },
+  "trabajos": {
+    "horas": {
+      "mover": 1,
+      "descolgar": 1,
+      "pintar": 4,
+      "ampliar": 8
     }
   },
   "rarezas": {
@@ -277,6 +313,7 @@
     "prestigioFracaso": -1,
     "prestigioCancelar": -3,
     "resenasSobreEvento": 0.4,
-    "historial": 10
+    "historial": 10,
+    "fechadasGuardadas": 30
   }
 }

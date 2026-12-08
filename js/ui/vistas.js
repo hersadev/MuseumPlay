@@ -5,6 +5,8 @@ import * as J from '../juego.js';
 import { sugerencias } from '../opiniones.js';
 import * as D from '../dinamizador.js';
 import * as H from '../horario.js';
+import * as T from '../trabajos.js';
+import * as K from '../calendario.js';
 import { t } from '../i18n.js';
 import { esc, attrsCoste, dinero, ritmo, miniatura, anio } from './util.js';
 import { icono } from './iconos.js';
@@ -41,6 +43,7 @@ function fichaMini(c, p, id, { accion = 'ver-obra', detalle = '' } = {}) {
     <span class="ficha-mini-pie">
       <span class="punto punto-${def.rareza}" title="${esc(c.eq.rarezas[def.rareza].nombre)}"></span>
       ${enSuSala ? `<span class="ambientada" title="${esc(t('obra.ambientada'))}">★</span>` : ''}
+      ${T.trabajoDeObra(p, id) ? `<span class="pendiente" title="${esc(textoTrabajo(c, T.trabajoDeObra(p, id)))}">${icono('obras')}</span>` : ''}
       ${detalle}
     </span>
   </button>`;
@@ -84,7 +87,8 @@ function cuandoTexto(ms, ahora) {
 
 /** «Abierto hasta las 20:00», «Cerrado · abre mañana a las 10:00» o, el primer día, la inauguración. */
 export function estadoHorario(c, p, ahora = Date.now()) {
-  const { abierto, cambio, inauguracion } = H.proximoCambio(c, p, ahora);
+  const { abierto, cambio, inauguracion, obras } = H.proximoCambio(c, p, ahora);
+  if (obras) return t('cabecera.obras', { cuando: cuandoTexto(cambio, ahora) });
   if (cambio === null) return t('cabecera.siempre');
   // En la inauguración se dice cuándo termina, aunque ese día el horario siga abierto después.
   if (inauguracion) return t('cabecera.inauguracion', { cuando: cuandoTexto(Date.parse(p.inauguracion), ahora) });
@@ -105,20 +109,29 @@ export const notaTexto = (nota) => nota.toFixed(1).replace('.', ',');
 function tarjetaSala(c, p, sala, indice) {
   const def = c.salas.get(sala.id);
   const ids = J.obrasEnSala(p, sala.id);
-  const libres = sala.huecos - ids.length;
+  const llegan = p.trabajos.filter((tr) => tr.tipo === 'mover' && tr.destino === sala.id);
+  const libres = J.huecosLibres(p, sala.id);
   const costeAmpliar = J.costeAmpliarSala(c, p, sala.id);
+  const ampliando = T.trabajoDeSala(p, sala.id, 'ampliar');
+  const pintando = T.trabajoDeSala(p, sala.id, 'pintar');
   const huecos = [
     ...ids.map((id) => fichaMini(c, p, id)),
+    ...llegan.map((tr) => `<div class="hueco hueco-reservado" title="${esc(textoTrabajo(c, tr))}">${icono('obras')}<span>${esc(t('sala.reservado', { obra: c.obras.get(tr.obra)?.titulo ?? '' }))}</span></div>`),
     ...Array.from({ length: libres }, () =>
       `<button class="hueco" type="button" data-accion="elegir-obra" data-sala="${esc(sala.id)}" aria-label="${esc(t('sala.huecoLibre'))}">${icono('mas')}</button>`),
   ].join('');
+  let ampliar;
+  if (ampliando) ampliar = `<p class="nota con-ico">${icono('obras')}${esc(t('sala.enObras'))}</p>`;
+  else if (costeAmpliar) ampliar = botonCoste('ampliar-sala', t('sala.ampliar'), costeAmpliar, `data-sala="${esc(sala.id)}" title="${esc(t('sala.ampliarNota', { h: c.eq.trabajos.horas.ampliar }))}"`);
+  else ampliar = `<p class="nota">${esc(t('sala.alMaximo'))}</p>`;
 
   return `<section class="sala" style="--color-sala:${esc(J.colorDeSala(c, p, sala.id))}">
     <header class="sala-cabecera">
       <div>
         <p class="antetitulo"><span class="muestra-sala"></span>${esc(t('sala.antetitulo', { n: indice + 1 }))} · ${esc(def.periodo)}</p>
         <h2>${esc(def.nombre)}</h2>
-        <p class="sala-sub">${t('sala.ocupacion', { usadas: ids.length, total: sala.huecos })}</p>
+        <p class="sala-sub">${t('sala.ocupacion', { usadas: ids.length, total: sala.huecos })}${pintando
+          ? ` · <span class="pintura-pendiente" style="--muestra:${esc(pintando.color ?? def.color)}">${esc(t('sala.pintando'))}</span>` : ''}</p>
       </div>
       <div class="sala-controles">
         <button class="icono" type="button" data-accion="mover-sala" data-sala="${esc(sala.id)}" data-delta="-1" ${indice === 0 ? 'disabled' : ''} aria-label="${esc(t('sala.subir'))}" title="${esc(t('sala.subir'))}">${icono('arriba')}</button>
@@ -129,7 +142,7 @@ function tarjetaSala(c, p, sala, indice) {
     <div class="rejilla">${huecos}</div>
     <div class="sala-pie">
       <div class="progreso" role="img" aria-label="${esc(t('sala.ocupacion', { usadas: ids.length, total: sala.huecos }))}"><span style="width:${Math.round((ids.length / sala.huecos) * 100)}%"></span></div>
-      ${costeAmpliar ? botonCoste('ampliar-sala', t('sala.ampliar'), costeAmpliar, `data-sala="${esc(sala.id)}"`) : `<p class="nota">${esc(t('sala.alMaximo'))}</p>`}
+      ${ampliar}
     </div>
   </section>`;
 }
@@ -141,6 +154,7 @@ export function vistaMuseo(c, p) {
 
   return `
     ${tarjetaProgramacion(c, p, Date.now())}
+    ${tarjetaTrabajos(c, p, Date.now())}
 
     ${p.salas.map((s, i) => tarjetaSala(c, p, s, i)).join('')}
 
@@ -236,6 +250,7 @@ export function vistaMejoras(c, p) {
 
   return `
     ${bloqueHorario(c, p, Date.now())}
+    ${bloqueCalendario(c, Date.now())}
     ${tarjetaMejora(c, p, 'guias', {
       nivel: t('mejora.nivel', { n: p.mejoras.guias }),
       efecto: t('mejora.guias.efecto', { pct: pct(m.guias.efecto) }),
@@ -327,6 +342,125 @@ function bloqueHorario(c, p, ahora) {
   </section>`;
 }
 
+// ── Trabajos con el museo cerrado ─────────────────────────────────────
+
+/** «Trasladar «Las Meninas» a Siglo de Oro», «Pintar Renacimiento»… */
+export function textoTrabajo(c, tr) {
+  const obra = tr.obra ? c.obras.get(tr.obra)?.titulo ?? '' : '';
+  const sala = c.salas.get(tr.destino ?? tr.sala)?.nombre ?? '';
+  return t(`trabajo.${tr.tipo}`, { obra, sala });
+}
+
+/** Lo mismo, ya hecho (o que no se ha podido hacer), para los avisos. */
+export function textoTrabajoHecho(c, tr) {
+  if (tr.fallido) return t('trabajo.fallido', { trabajo: textoTrabajo(c, tr) });
+  return t(`trabajo.hecho.${tr.tipo}`, {
+    obra: tr.obra ? c.obras.get(tr.obra)?.titulo ?? '' : '',
+    sala: c.salas.get(tr.destino ?? tr.sala)?.nombre ?? '',
+  });
+}
+
+/** «Terminará hoy a las 21:00» o, si el museo no cierra nunca, que así no hay cuándo. */
+export function textoFinTrabajo(c, p, horas, ahora = Date.now()) {
+  const fin = T.finEstimado(c, p, horas, ahora);
+  return fin === null ? t('trabajos.nunca') : t('trabajos.fin', { cuando: cuandoTexto(fin, ahora) });
+}
+
+/** Aviso dentro de una hoja: qué está pendiente, cuándo acabará y un botón para anularlo. */
+function avisoPendiente(c, p, tr) {
+  return `<p class="programacion programacion-pronto pendiente-aviso">${icono('obras')}
+    <span>${esc(t('trabajos.pendiente', { trabajo: textoTrabajo(c, tr) }))} ${esc(textoFinTrabajo(c, p, tr.horas))}</span>
+    <button class="boton boton-secundario boton-pequeno" type="button" data-accion="cancelar-trabajo" data-id="${esc(tr.id)}">${esc(t('trabajos.anular'))}</button>
+  </p>`;
+}
+
+/** Tarjeta de la vista Museo con los trabajos pendientes, el cierre por obras y cuándo acabará todo. */
+function tarjetaTrabajos(c, p, ahora) {
+  const enCierre = H.enCierre(p, ahora);
+  if (!p.trabajos.length && !enCierre) return '';
+  const trabajando = !H.abierto(c, p, ahora) && p.trabajos.length;
+  const filas = p.trabajos.map((tr) => {
+    const hecho = Math.round((1 - tr.horas / tr.total) * 100);
+    return `<li class="trabajo">
+      <div class="trabajo-texto">
+        <p>${esc(textoTrabajo(c, tr))}</p>
+        <p class="nota">${esc(textoFinTrabajo(c, p, tr.horas, ahora))}</p>
+        <div class="progreso" role="img" aria-label="${esc(t('trabajos.hecho', { pct: hecho }))}"><span style="width:${hecho}%"></span></div>
+      </div>
+      <button class="boton boton-secundario boton-pequeno" type="button" data-accion="cancelar-trabajo" data-id="${esc(tr.id)}">${esc(t('trabajos.anular'))}</button>
+    </li>`;
+  }).join('');
+  let pie = '';
+  if (enCierre) {
+    pie = `<p>${esc(t('trabajos.enCierre', { cuando: cuandoTexto(Date.parse(p.cierre.hasta), ahora) }))}</p>
+      <button class="boton boton-secundario" type="button" data-accion="reabrir">${esc(t('trabajos.reabrir'))}</button>`;
+  } else if (T.convieneCerrar(c, p, ahora)) {
+    pie = `<button class="boton" type="button" data-accion="cerrar-obras">${esc(t('trabajos.cerrar', { cuando: cuandoTexto(T.cierreNecesario(p, ahora), ahora) }))}</button>
+      <p class="nota">${esc(t('trabajos.cerrarNota'))}</p>`;
+  }
+  return `<section class="bloque trabajos">
+    ${encabezado(t('trabajos.antetitulo'), t('trabajos.titulo'), 'obras')}
+    <p class="nota">${esc(t(trabajando ? 'trabajos.ahora' : 'trabajos.nota'))}</p>
+    ${filas ? `<ul class="trabajos-lista">${filas}</ul>` : ''}
+    ${pie}
+  </section>`;
+}
+
+// ── Calendario ────────────────────────────────────────────────────────
+
+/** «8 de diciembre». */
+const fechaCorta = (ms) => {
+  const f = new Date(ms);
+  return t('fecha.corta', { d: f.getDate(), mes: t(`mes.${f.getMonth()}`) });
+};
+
+/** Nombre de un día especial de K.proximos: un festivo, un puente o una fecha señalada. */
+const nombreEspecial = (d) => (d.tipo === 'festivo' ? t(`festivo.${d.id}`) : d.tipo === 'puente' ? t('calendario.puente') : t(`fecha.${d.id}`));
+
+/** «Festivo: la Inmaculada · Navidad», o «Día normal». */
+export function textoHoy(c, ahora = Date.now()) {
+  const tipo = K.tipoDeDia(c, ahora);
+  const partes = [
+    tipo.festivo && t('calendario.festivo', { nombre: t(`festivo.${tipo.festivo}`) }),
+    tipo.puente && t('calendario.puente'),
+    ...tipo.fechas.map((id) => t(`fecha.${id}`)),
+  ].filter(Boolean);
+  return partes.length ? partes.join(' · ') : t('calendario.normal');
+}
+
+/** Qué supone un día especial: más gente, otro público u otro horario, y si trae evento. */
+function efectoEspecial(c, d) {
+  const cal = c.eq.calendario;
+  const partes = [];
+  if (d.tipo === 'festivo') partes.push(por(cal.afluenciaFestivo), t('calendario.horarioDomingo'));
+  else if (d.tipo === 'puente') partes.push(por(cal.afluenciaPuente));
+  else {
+    const fecha = cal.fechas[d.id];
+    if (fecha?.afluencia) partes.push(por(fecha.afluencia));
+    for (const quien of Object.keys(fecha?.publico ?? {})) partes.push(t(`calendario.mas.${quien}`));
+    if (cal.vacacionesEscolares.includes(d.id)) partes.push(t('calendario.sinColegio'));
+    if (c.listaEventos.some((e) => e.fecha === d.id)) partes.push(t('calendario.evento'));
+  }
+  return partes.join(' · ');
+}
+
+function bloqueCalendario(c, ahora) {
+  const normal = c.eq.horario.afluencia.porDia[new Date(ahora).getDay()];
+  const relativo = H.factorDelDia(c, ahora) / normal;
+  const proximos = K.proximos(c, ahora + 864e5, { maximo: 5 });
+  return `<section class="bloque calendario">
+    ${encabezado(t('calendario.antetitulo'), t('calendario.titulo'), 'calendario')}
+    <p><strong>${esc(t('calendario.hoy', { fecha: fechaCorta(ahora) }))}</strong> ${esc(textoHoy(c, ahora))}${Math.abs(relativo - 1) > 0.005
+      ? ` · ${esc(t('calendario.afluencia', { x: por(relativo), dia: t(`dia.${new Date(ahora).getDay()}`) }))}` : ''}</p>
+    <h3>${esc(t('calendario.proximas'))}</h3>
+    <ul class="calendario-lista">${proximos.map((d) => `<li>
+      <span class="calendario-fecha">${esc(fechaCorta(d.fecha))}</span>
+      <span><strong>${esc(nombreEspecial(d))}</strong><span class="nota">${esc(efectoEspecial(c, d))}</span></span>
+    </li>`).join('')}</ul>
+    <p class="nota">${esc(t('calendario.nota'))}</p>
+  </section>`;
+}
+
 // ── Ajustes ───────────────────────────────────────────────────────────
 
 export function vistaAjustes(p, version) {
@@ -374,18 +508,22 @@ export function hojaObra(c, p, id) {
     acciones = `${J.obraPrestada(p) === id ? `<p class="nota">${esc(t('obra.prestada'))}</p>` : ''}
       ${botonCoste('adquirir', t('coleccion.adquirir'), J.costeAdquirir(c, p, id), `data-id="${esc(id)}"`)}`;
   } else {
+    // Colgar desde el almacén es inmediato; descolgar o trasladar una obra colgada se encarga.
+    const pendiente = T.trabajoDeObra(p, id);
     const destinos = p.salas
-      .filter((s) => s.id !== estado.sala && J.huecosLibres(p, s.id) > 0)
-      .map((s) => `<button class="boton boton-secundario" type="button" data-accion="exponer" data-id="${esc(id)}" data-sala="${esc(s.id)}">
+      .filter((s) => s.id !== estado.sala && (J.huecosLibres(p, s.id) > 0 || pendiente?.destino === s.id))
+      .map((s) => `<button class="boton boton-secundario" type="button" data-accion="exponer" data-id="${esc(id)}" data-sala="${esc(s.id)}" aria-pressed="${pendiente?.destino === s.id}">
         ${esc(c.salas.get(s.id).corto)}${s.id === def.sala ? ' ★' : ''} · +${ritmo(J.atractivoEn(c, p, id, s.id) * J.multiplicadorVisitantes(c, p))}/h
       </button>`).join('');
     acciones = `
       <p class="nota">${esc(estado.sala
         ? t('obra.expuesta', { sala: c.salas.get(estado.sala).nombre, visitantes: ritmo(J.atractivoObra(c, p, id) * J.multiplicadorVisitantes(c, p)) })
         : t('obra.enAlmacen'))}</p>
+      ${pendiente ? avisoPendiente(c, p, pendiente) : ''}
       ${botonCoste('mejorar-obra', t('obra.mejorar', { nivel: estado.nivel + 1 }), J.costeMejorarObra(c, p, id), `data-id="${esc(id)}"`)}
       ${destinos ? `<p class="nota">${esc(estado.sala ? t('obra.moverA') : t('obra.exponerEn'))}</p><div class="destinos">${destinos}</div>` : ''}
-      ${estado.sala ? `<button class="boton boton-secundario" type="button" data-accion="retirar" data-id="${esc(id)}">${esc(t('obra.retirar'))}</button>` : ''}`;
+      ${estado.sala && pendiente?.tipo !== 'descolgar' ? `<button class="boton boton-secundario" type="button" data-accion="retirar" data-id="${esc(id)}">${esc(t('obra.retirar'))}</button>` : ''}
+      ${estado.sala ? `<p class="nota">${esc(t('obra.trasladoNota', { h: c.eq.trabajos.horas.mover }))}</p>` : ''}`;
   }
 
   return `
@@ -417,14 +555,17 @@ export function hojaElegirObra(c, p, salaId) {
     <h2>${esc(t('elegir.titulo', { sala: sala.nombre }))}</h2>
     <p class="nota">${esc(t('elegir.nota'))}</p>
     ${almacen.length ? `<h3>${esc(t('elegir.almacen'))}</h3>${rejilla(almacen)}` : `<p>${esc(t('elegir.almacenVacio'))}</p>`}
-    ${otras.length ? `<h3>${esc(t('elegir.otras'))}</h3>${rejilla(otras)}` : ''}
+    ${otras.length ? `<h3>${esc(t('elegir.otras'))}</h3><p class="nota">${esc(t('elegir.otrasNota', { h: c.eq.trabajos.horas.mover }))}</p>${rejilla(otras)}` : ''}
     <button class="boton boton-secundario" type="button" data-accion="ir-coleccion" data-sala="${esc(salaId)}">${esc(t('elegir.irColeccion'))}</button>`;
 }
 
 export function hojaPintar(c, p, salaId) {
-  const actual = J.colorDeSala(c, p, salaId);
+  const pendiente = T.trabajoDeSala(p, salaId, 'pintar');
+  const actual = pendiente ? pendiente.color ?? c.salas.get(salaId).color : J.colorDeSala(c, p, salaId);
   return `
     <h2>${esc(t('pintar.titulo', { sala: c.salas.get(salaId).nombre }))}</h2>
+    <p class="nota">${esc(t('pintar.nota', { h: c.eq.trabajos.horas.pintar }))}</p>
+    ${pendiente ? avisoPendiente(c, p, pendiente) : ''}
     <div class="paleta">
       ${c.eq.colores.map((color) => `<button class="color" type="button" data-accion="color" data-sala="${esc(salaId)}" data-color="${esc(color)}"
         style="--muestra:${esc(color)}" aria-pressed="${color === actual}" aria-label="${esc(color)}"></button>`).join('')}
@@ -452,7 +593,7 @@ export function hojaBienvenida(c) {
     </form>`;
 }
 
-export function hojaAusencia({ segundos, abierto, tope, visitantes, entradas, gastos, resenas = 0, terminado = null, propuesta = false, c = null }) {
+export function hojaAusencia({ segundos, abierto, tope, visitantes, entradas, gastos, resenas = 0, terminado = null, propuesta = false, trabajos = [], c = null }) {
   const negativo = entradas.signo < 0;
   return `
     <p class="hoja-ico">${icono('luna')}</p>
@@ -465,6 +606,8 @@ export function hojaAusencia({ segundos, abierto, tope, visitantes, entradas, ga
     ${resenas ? `<p>${esc(t('ausencia.resenas', { n: resenas }))}</p>` : ''}
     ${terminado ? `<p>${esc(textoFinEvento(c, terminado))}</p>` : ''}
     ${propuesta ? `<p>${esc(t('ausencia.propuesta'))}</p>` : ''}
+    ${trabajos.length ? `<p class="titulo-ico">${icono('obras')}${esc(t('ausencia.trabajos'))}</p>
+      <ul class="lista-simple">${trabajos.map((tr) => `<li>${esc(textoTrabajoHecho(c, tr))}</li>`).join('')}</ul>` : ''}
     ${tope ? `<p class="nota">${esc(t('ausencia.tope', { horas: tope }))}</p>` : ''}
     <button class="boton" type="button" data-accion="cerrar-hoja" autofocus>${esc(t('ausencia.cobrar'))}</button>`;
 }
@@ -650,6 +793,7 @@ export function hojaPropuesta(c, p) {
   } else {
     const evento = c.eventos.get(prop.id);
     cuerpo = `
+      ${evento.fecha ? `<p class="pastilla pastilla-fecha">${icono('calendario')}${esc(t('propuesta.deFecha', { fecha: t(`fecha.${evento.fecha}`) }))}</p>` : ''}
       <h2>${esc(t('propuesta.eventoTitulo', { nombre: evento.nombre }))}</h2>
       <p>${esc(evento.descripcion)}</p>
       <p>${esc(t('propuesta.duracion', { dias: dias(prop.dias) }))}</p>`;
@@ -719,6 +863,8 @@ export function estadisticas(c, p, ahora = Date.now()) {
       ${filas([
         [t('estadisticas.afluencia'), abierto ? esc(t('estadisticas.afluenciaValor', { x: por(afluencia), nivel: t(`afluencia.${nivelAfluencia(afluencia)}`) })) : esc(t('estadisticas.cerrado'))],
         abierto && [t('estadisticas.publico'), esc(t(`publico.${H.publicoPrincipal(c, ahora)}`))],
+        [t('estadisticas.hoy'), esc(textoHoy(c, ahora))],
+        p.trabajos.length && [t('estadisticas.trabajos'), String(p.trabajos.length)],
         [t('estadisticas.horasSemana'), String(H.horasSemana(c, p))],
         [t('estadisticas.personalHora'), ritmo(J.costePersonalHora(c, p))],
       ])}

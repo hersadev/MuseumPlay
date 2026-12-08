@@ -3,11 +3,14 @@
 // y puede sumar o restar visitantes mientras dure. Al terminar se gana o se pierde prestigio,
 // y cancelar a medias corta el efecto pero cuesta prestigio.
 //
+// Algunos eventos tienen fecha (Navidad, Semana Santa, el Día de los Museos…): solo se
+// proponen en ella, una vez al año, y el dinamizador no deja pasar la ocasión.
+//
 // Funciones puras sobre (contenido, partida); el tiempo llega como `ahora` en milisegundos
 // y el azar como función, para poder probarlo.
 
-import { Gran } from './numeros.js';
 import * as J from './juego.js';
+import * as K from './calendario.js';
 
 const HORA = 3600e3;
 const DIA = 24 * HORA;
@@ -40,9 +43,45 @@ export function confianza(c, propuesta) {
   return 'baja';
 }
 
-/** Prepara una propuesta: el préstamo de una obra que aún no tienes o un evento que no se ha hecho hace poco. */
+/** ¿Ese evento solo se propone en una fecha señalada? */
+export const tieneFecha = (evento) => Boolean(evento?.fecha);
+
+/** Clave con la que se recuerda que un evento con fecha ya se propuso ese año. */
+const claveFecha = (evento, v) => `${evento.id}:${v.anio}`;
+
+/**
+ * El evento con fecha que toca proponer ahora (dentro de su ventana, contando los días de
+ * antelación, y sin haberlo propuesto ya este año), con su ventana; o null.
+ */
+export function eventoDeFecha(c, p, ahora) {
+  const hechas = new Set(p.programacion.fechadas ?? []);
+  for (const evento of c.listaEventos) {
+    if (!tieneFecha(evento)) continue;
+    const v = K.ventana(evento.fecha, ahora, evento.antelacion ?? 0);
+    if (v && !hechas.has(claveFecha(evento, v))) return { evento, ventana: v };
+  }
+  return null;
+}
+
+/**
+ * Prepara una propuesta. Si es la fecha de algún evento, ese; si no, el préstamo de una obra
+ * que aún no tienes o un evento sin fecha que no se ha hecho hace poco.
+ */
 export function crearPropuesta(c, p, ahora, { azar = Math.random } = {}) {
   const d = c.eq.dinamizador;
+  const deFecha = eventoDeFecha(c, p, ahora);
+  if (deFecha) {
+    const { evento, ventana } = deFecha;
+    const fechadas = p.programacion.fechadas ?? (p.programacion.fechadas = []);
+    fechadas.unshift(claveFecha(evento, ventana));
+    fechadas.length = Math.min(fechadas.length, d.fechadasGuardadas);
+    return {
+      tipo: 'evento',
+      id: evento.id,
+      dias: enteroEntre(evento.dias, azar),
+      caduca: iso(Math.min(ahora + d.propuestaCaducaHoras * HORA, ventana.fin)),
+    };
+  }
   const prestables = c.listaObras.filter((o) => !J.tieneObra(p, o.id) && d.prestamo.sesgo[o.rareza] !== undefined);
   let propuesta;
   if (prestables.length && azar() < d.probabilidadPrestamo) {
@@ -50,8 +89,9 @@ export function crearPropuesta(c, p, ahora, { azar = Math.random } = {}) {
     propuesta = { tipo: 'prestamo', id: 'prestamo', obra: obra.id, dias: enteroEntre(d.prestamo.dias, azar) };
   } else {
     const recientes = new Set(p.programacion.historial.slice(0, 3).map((h) => h.id));
-    const nuevos = c.listaEventos.filter((e) => !recientes.has(e.id));
-    const evento = elegir(nuevos.length ? nuevos : c.listaEventos, azar);
+    const sinFecha = c.listaEventos.filter((e) => !tieneFecha(e));
+    const nuevos = sinFecha.filter((e) => !recientes.has(e.id));
+    const evento = elegir(nuevos.length ? nuevos : sinFecha, azar);
     propuesta = { tipo: 'evento', id: evento.id, dias: enteroEntre(evento.dias, azar) };
   }
   propuesta.caduca = iso(ahora + d.propuestaCaducaHoras * HORA);
@@ -115,7 +155,7 @@ export function resultadoDe(c, acogida) {
   return 'neutro';
 }
 
-function terminar(c, p, cancelado, cuando, azar) {
+function terminar(c, p, cancelado, cuando, azar = Math.random) {
   const d = c.eq.dinamizador;
   const actual = p.programacion.actual;
   const resultado = cancelado ? 'cancelado' : resultadoDe(c, actual.acogida);
@@ -142,49 +182,33 @@ export function cancelarEvento(c, p, ahora, { azar = Math.random } = {}) {
 
 // ── Paso del tiempo ───────────────────────────────────────────────────
 
-/** Trae al dinamizador cuando toca y retira las propuestas que nadie ha contestado. */
-function revisarVisita(c, p, ahora, azar, cambios) {
+/** Si el evento en curso termina en ese instante o antes, lo cierra y devuelve cómo ha ido (o null). */
+export function terminarSiToca(c, p, instante, { azar = Math.random } = {}) {
+  const actual = p.programacion.actual;
+  if (!actual || Date.parse(actual.fin) > instante) return null;
+  return terminar(c, p, false, instante, azar);
+}
+
+/**
+ * Trae al dinamizador cuando toca y retira las propuestas que nadie ha contestado.
+ * Si es la fecha de un evento, vuelve enseguida para no dejarla pasar.
+ * Anota en cambios si hay propuesta nueva o si ha caducado la anterior.
+ */
+export function revisarVisita(c, p, ahora, { azar = Math.random, cambios = {} } = {}) {
   const prog = p.programacion;
+  const d = c.eq.dinamizador;
   if (prog.propuesta && Date.parse(prog.propuesta.caduca) <= ahora) {
     prog.propuesta = null;
     cambios.caducada = true;
     programarVisita(c, p, ahora, azar);
   }
-  if (prog.actual || prog.propuesta || expuestas(p) < c.eq.dinamizador.obrasMinimas) return;
-  if (!prog.proximaVisita) {
-    programarVisita(c, p, ahora, azar, prog.historial.length === 0);
+  if (prog.actual || prog.propuesta || expuestas(p) < d.obrasMinimas) return cambios;
+  const pronto = ahora + d.primeraVisitaHoras[1] * HORA;
+  if (!prog.proximaVisita || (eventoDeFecha(c, p, ahora) && Date.parse(prog.proximaVisita) > pronto)) {
+    programarVisita(c, p, ahora, azar, prog.historial.length === 0 || Boolean(eventoDeFecha(c, p, ahora)));
   } else if (Date.parse(prog.proximaVisita) <= ahora) {
     prog.propuesta = crearPropuesta(c, p, ahora, { azar });
     cambios.propuesta = true;
   }
-}
-
-/**
- * Hace avanzar el museo del instante desde al instante ahora (milisegundos de reloj; en una
- * ausencia larga, desde ya viene recortado al tope). Solo cuentan las horas abiertas.
- * Si el evento termina por medio, cada tramo se cobra con su efecto.
- * Devuelve lo ganado y qué ha cambiado: evento terminado, propuesta nueva o caducada.
- */
-export function avanzarConProgramacion(c, p, { desde, ahora, azar = Math.random }) {
-  const ganado = {
-    visitantes: 0, entradas: Gran.CERO, ingresos: Gran.CERO, gastos: Gran.CERO, horasAbierto: 0,
-    terminado: null, propuesta: false, caducada: false,
-  };
-  const sumar = (r) => {
-    ganado.visitantes += r.visitantes;
-    ganado.horasAbierto += r.horasAbierto;
-    for (const k of ['entradas', 'ingresos', 'gastos']) ganado[k] = ganado[k].mas(r[k]);
-  };
-  const actual = p.programacion.actual;
-  const fin = actual ? Date.parse(actual.fin) : Infinity;
-  if (fin <= ahora) {
-    const corte = acotar(fin, desde, ahora);
-    sumar(J.avanzar(c, p, desde, corte));
-    ganado.terminado = terminar(c, p, false, corte, azar);
-    sumar(J.avanzar(c, p, corte, ahora));
-  } else {
-    sumar(J.avanzar(c, p, desde, ahora));
-  }
-  revisarVisita(c, p, ahora, azar, ganado);
-  return ganado;
+  return cambios;
 }

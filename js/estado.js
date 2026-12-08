@@ -10,7 +10,7 @@
 import { Gran } from './numeros.js';
 import { semana } from './horario.js';
 
-export const VERSION_GUARDADO = 3;
+export const VERSION_GUARDADO = 4;
 
 const CLAVE = 'mimuseo:partida';
 /** De 10:00 a 20:00, cerrado los lunes (0 = domingo … 6 = sábado). Igual que horario.porDefecto. */
@@ -28,6 +28,14 @@ export const MIGRACIONES = {
   }),
   // v3: el horario va por día de la semana, y las partidas nuevas empiezan con una jornada de inauguración.
   2: (p) => ({ ...p, horario: semana(p.horario ?? HORARIO_INICIAL), inauguracion: p.inauguracion ?? null, v: 3 }),
+  // v4: trabajos con el museo cerrado, cierre por obras y eventos con fecha ya propuestos.
+  3: (p) => ({
+    ...p,
+    trabajos: p.trabajos ?? [],
+    cierre: p.cierre ?? null,
+    programacion: { ...p.programacion, fechadas: p.programacion?.fechadas ?? [] },
+    v: 4,
+  }),
 };
 
 export class ErrorPartida extends Error {
@@ -39,7 +47,7 @@ export class ErrorPartida extends Error {
 }
 
 /**
- * Formato de la partida (v3):
+ * Formato de la partida (v4):
  *   museo.nombre                 nombre que elige el jugador
  *   salas: [{ id, huecos, color }] salas abiertas, en el orden del recorrido que elige el jugador
  *   obras: { [id]: { nivel, sala } } obras adquiridas; sala = null si están en el almacén
@@ -49,6 +57,9 @@ export class ErrorPartida extends Error {
  *   programacion                 visitas del dinamizador: propuesta pendiente, evento en curso e historial
  *   horario.dias[0..6]           { abre, cierra } de cada día (0 = domingo … 6 = sábado), o null si cierra
  *   inauguracion                 fin de la jornada de inauguración (abierto sin horario), o null
+ *   trabajos                     encargos que se hacen con el museo cerrado (ver trabajos.js)
+ *   cierre                       { desde, hasta } de un cierre por obras, o null
+ *   programacion.fechadas        eventos con fecha ya propuestos, como 'tenorio:2026'
  */
 export function partidaNueva(ahora = new Date(), { entradasIniciales = 0, horario = HORARIO_INICIAL } = {}) {
   const iso = ahora.toISOString();
@@ -66,7 +77,9 @@ export function partidaNueva(ahora = new Date(), { entradasIniciales = 0, horari
     estadisticas: { visitantes: 0, entradasGanadas: Gran.CERO, gastosPersonal: Gran.CERO },
     opiniones: { resenas: [], sinLeer: 0, visitantesDesdeResena: 0 },
     prestigio: 0,
-    programacion: { proximaVisita: null, propuesta: null, actual: null, historial: [] },
+    programacion: { proximaVisita: null, propuesta: null, actual: null, historial: [], fechadas: [] },
+    trabajos: [],
+    cierre: null,
     restauraciones: [],
     visitantesPorPais: {},
     sedes: { actual: null, completadas: [] },

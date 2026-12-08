@@ -3,8 +3,14 @@
 // (poca a primera hora, más por la tarde; escolares entre semana por la mañana, familias y
 // turistas el fin de semana).
 //
+// El calendario también cuenta: los festivos abren con el horario del domingo y vienen como un
+// domingo, los puentes traen más gente, y el verano, la Navidad o la Semana Santa cambian
+// cuánta gente viene y quién (ver calendario.js).
+//
 // Funciones puras: el tiempo llega como milisegundos o Date y se lee en hora local.
 // Los días van como en Date.getDay(): 0 = domingo, 1 = lunes… 6 = sábado.
+
+import * as K from './calendario.js';
 
 export const HORA = 3600e3;
 export const DIAS_SEMANA = [1, 2, 3, 4, 5, 6, 0]; // de lunes a domingo, como se muestran
@@ -24,6 +30,21 @@ export function semana(horario) {
 const dias = (c, p) => (p.horario?.dias ?? semana(c.eq.horario.porDefecto).dias);
 export const horarioDelDia = (c, p, dia) => dias(c, p)[dia];
 
+/** Horario de esa fecha concreta: el de su día de la semana, o el del domingo si es festivo. */
+export function horarioDeFecha(c, p, fecha) {
+  const f = new Date(fecha);
+  return horarioDelDia(c, p, K.tipoDeDia(c, f).festivo ? 0 : f.getDay());
+}
+
+// ── Cierre por obras ──────────────────────────────────────────────────
+
+/** ¿Está cerrado por obras en ese momento (aunque el horario diga que abre)? */
+export function enCierre(p, fecha) {
+  if (!p.cierre) return false;
+  const t = new Date(fecha).getTime();
+  return t >= Date.parse(p.cierre.desde) && t < Date.parse(p.cierre.hasta);
+}
+
 // ── Jornada de inauguración ───────────────────────────────────────────
 
 /** Empieza la inauguración: durante unas horas el museo abre sin horario y vienen curiosos a cualquier hora. */
@@ -34,22 +55,31 @@ export function inaugurar(c, p, ahora) {
 /** ¿Está el museo en su jornada de inauguración? */
 export const enInauguracion = (p, fecha) => Boolean(p.inauguracion) && new Date(fecha).getTime() < Date.parse(p.inauguracion);
 
-/** ¿Abriría ese momento según el horario de ese día (sin contar la inauguración)? */
+/** ¿Abriría ese momento según el horario de ese día (sin contar la inauguración ni las obras)? */
 function abiertoSegunHorario(c, p, fecha) {
   const f = new Date(fecha);
-  const hoy = horarioDelDia(c, p, f.getDay());
+  const hoy = horarioDeFecha(c, p, f);
   const h = f.getHours();
   return Boolean(hoy) && h >= hoy.abre && h < hoy.cierra;
 }
 
 /** ¿Está abierto el museo en ese momento? */
-export const abierto = (c, p, fecha) => enInauguracion(p, fecha) || abiertoSegunHorario(c, p, fecha);
+export const abierto = (c, p, fecha) => !enCierre(p, fecha) && (enInauguracion(p, fecha) || abiertoSegunHorario(c, p, fecha));
+
+/**
+ * Lo que el calendario hace con la afluencia de ese día: los festivos y los puentes sustituyen
+ * al factor del día de la semana, y cada fecha señalada (verano, Navidad…) la multiplica.
+ */
+export function factorDelDia(c, fecha) {
+  const f = new Date(fecha);
+  const { dia, fechas } = K.efectoDelDia(c, f);
+  return (dia ?? c.eq.horario.afluencia.porDia[f.getDay()]) * fechas;
+}
 
 /** Gente que llega en esa hora y ese día, relativa a una hora normal (1). Sin horario, a cualquier hora. */
 export function afluenciaBruta(c, fecha) {
   const f = new Date(fecha);
-  const { porHora, porDia } = c.eq.horario.afluencia;
-  return porHora[f.getHours()] * porDia[f.getDay()];
+  return c.eq.horario.afluencia.porHora[f.getHours()] * factorDelDia(c, f);
 }
 
 /** Afluencia con el museo abierto, o 0 si está cerrado. En la inauguración viene gente hasta de noche. */
@@ -59,31 +89,50 @@ export function afluencia(c, p, fecha) {
   return enInauguracion(p, fecha) ? Math.max(bruta, c.eq.horario.inauguracion.afluenciaMinima) : bruta;
 }
 
+/** Siguiente límite de hora en punto tras t (o t + 1 h si un cambio de hora lo deja atrás). */
+export function siguienteHora(t) {
+  const f = new Date(t);
+  const siguiente = new Date(f.getFullYear(), f.getMonth(), f.getDate(), f.getHours() + 1).getTime();
+  return siguiente > t ? siguiente : t + HORA;
+}
+
+/**
+ * Siguiente instante en que puede cambiar el estado del museo: la próxima hora en punto, o
+ * antes si termina la inauguración o empieza o acaba un cierre por obras.
+ */
+export function siguienteLimite(p, t) {
+  let siguiente = siguienteHora(t);
+  for (const corte of [p.inauguracion, p.cierre?.desde, p.cierre?.hasta]) {
+    const ms = corte ? Date.parse(corte) : NaN;
+    if (ms > t) siguiente = Math.min(siguiente, ms);
+  }
+  return siguiente;
+}
+
 /**
  * Recorre un tramo de reloj hora a hora y suma:
  *   abiertas    horas con el museo abierto (el personal cobra por ellas)
  *   efectivas   horas abiertas ponderadas por la afluencia (lo que cuenta para los visitantes)
+ *   cerradas    horas con el museo cerrado (cuando pueden trabajar los operarios)
  */
 export function recorrer(c, p, desde, hasta) {
   let abiertas = 0;
   let efectivas = 0;
+  let cerradas = 0;
   let t = desde;
   while (t < hasta) {
     const f = new Date(t);
-    let siguiente = new Date(f.getFullYear(), f.getMonth(), f.getDate(), f.getHours() + 1).getTime();
-    if (siguiente <= t) siguiente = t + HORA; // por si un cambio de hora deja el límite atrás
-    // El fin de la inauguración también parte el tramo: antes y después cuentan distinto.
-    const finInauguracion = p.inauguracion ? Date.parse(p.inauguracion) : Infinity;
-    if (finInauguracion > t) siguiente = Math.min(siguiente, finInauguracion);
-    const fin = Math.min(siguiente, hasta);
+    const fin = Math.min(siguienteLimite(p, t), hasta);
+    const horas = (fin - t) / HORA;
     if (abierto(c, p, f)) {
-      const horas = (fin - t) / HORA;
       abiertas += horas;
       efectivas += horas * afluencia(c, p, f);
+    } else {
+      cerradas += horas;
     }
     t = fin;
   }
-  return { abiertas, efectivas };
+  return { abiertas, efectivas, cerradas };
 }
 
 const diasAbiertos = (c, p) => dias(c, p).filter(Boolean);
@@ -141,6 +190,11 @@ export function cambiarHorario(c, p, nuevos) {
  * Durante la inauguración, el cambio es su final (o el cierre de ese día, si a esa hora toca abrir).
  */
 export function proximoCambio(c, p, ahora) {
+  if (enCierre(p, ahora)) {
+    const fin = Date.parse(p.cierre.hasta);
+    if (abierto(c, p, fin)) return { abierto: false, cambio: fin, inauguracion: false, obras: true };
+    return { ...buscarCambio(c, p, fin, false), inauguracion: false, obras: true };
+  }
   if (enInauguracion(p, ahora)) {
     const fin = Date.parse(p.inauguracion);
     if (!abiertoSegunHorario(c, p, fin)) return { abierto: true, cambio: fin, inauguracion: true };
@@ -160,18 +214,30 @@ function buscarCambio(c, p, desde, estado) {
 
 /**
  * Quién viene a esa hora: reparto entre escolares, adultos, familias y turistas (suma 1).
- * Entre semana por la mañana hay grupos escolares (salvo en vacaciones de verano);
- * el fin de semana, familias y turistas.
+ * Entre semana por la mañana hay grupos escolares (salvo en vacaciones, festivos y puentes,
+ * cuando los niños vienen con su familia);
+ * el fin de semana y los festivos, familias y turistas. En verano y Semana Santa vienen más
+ * turistas, y en Navidad, más familias.
  */
 export function publico(c, fecha) {
   const f = new Date(fecha);
   const pub = c.eq.horario.publico;
-  const finde = FIN_DE_SEMANA.includes(f.getDay());
-  const reparto = { ...(finde ? pub.finde : f.getHours() < pub.mananaHasta ? pub.laborableManana : pub.laborableTarde) };
-  if (pub.vacacionesEscolares.includes(f.getMonth() + 1) && reparto.escolares) {
-    reparto.turistas = (reparto.turistas ?? 0) + reparto.escolares;
+  const tipo = K.tipoDeDia(c, f);
+  const comoFinde = tipo.finde || tipo.festivo || tipo.puente;
+  const reparto = { ...(comoFinde ? pub.finde : f.getHours() < pub.mananaHasta ? pub.laborableManana : pub.laborableTarde) };
+  // Sin colegio, los niños vienen con su familia en vez de con la clase.
+  if (tipo.sinColegio && reparto.escolares) {
+    reparto.familias = (reparto.familias ?? 0) + reparto.escolares;
     reparto.escolares = 0;
   }
+  // Cada fecha señalada suma su público y luego se reparte de nuevo para que sume 1.
+  for (const id of tipo.fechas) {
+    for (const [quien, extra] of Object.entries(c.eq.calendario.fechas[id]?.publico ?? {})) {
+      reparto[quien] = (reparto[quien] ?? 0) + extra;
+    }
+  }
+  const total = Object.values(reparto).reduce((a, b) => a + b, 0);
+  for (const quien of Object.keys(reparto)) reparto[quien] /= total;
   return reparto;
 }
 

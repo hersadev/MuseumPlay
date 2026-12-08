@@ -9,7 +9,8 @@ const leer = (f) => JSON.parse(readFileSync(new URL(`../data/${f}`, import.meta.
 const equilibrio = leer('equilibrio.json');
 const c = J.crearContenido({ equilibrio, salas: leer('salas.json'), obras: leer('obras.json') });
 // Fechas en hora local, para que no dependan de la zona horaria de quien pase los tests.
-const el = (dia, hora, min = 0) => new Date(2026, 11, dia, hora, min).getTime(); // diciembre de 2026: el 7 es lunes
+// Una semana normal, sin festivos ni puentes: el(7) es el lunes 14 de diciembre de 2026, el(8) el martes…
+const el = (dia, hora, min = 0) => new Date(2026, 11, dia + 7, hora, min).getTime();
 
 const nueva = () => partidaNueva(new Date(el(8, 9)), { horario: equilibrio.horario.porDefecto });
 

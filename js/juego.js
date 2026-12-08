@@ -44,9 +44,13 @@ export function obrasEnAlmacen(p) {
   return obrasEnSala(p, null);
 }
 
+/** Huecos que tiene apartados una sala para las obras que se van a trasladar a ella (ver trabajos.js). */
+export const huecosReservados = (p, salaId) => (p.trabajos ?? []).filter((t) => t.tipo === 'mover' && t.destino === salaId).length;
+
+/** Huecos donde se puede colgar algo ya: ni ocupados ni reservados para un traslado pendiente. */
 export function huecosLibres(p, salaId) {
   const sala = salaDeLaPartida(p, salaId);
-  return sala ? sala.huecos - obrasEnSala(p, salaId).length : 0;
+  return sala ? sala.huecos - obrasEnSala(p, salaId).length - huecosReservados(p, salaId) : 0;
 }
 
 /** Visitantes por hora que atrae una obra si estuviera en salaId (null = almacén). */
@@ -201,13 +205,13 @@ export function ingresosAhora(c, p, ahora = Date.now()) {
  * Solo cuentan las horas abiertas: los visitantes según la afluencia de cada hora, y el
  * personal por cada hora abierta. Las entradas no bajan de cero.
  * Devuelve los visitantes, las entradas netas (pueden ser negativas), lo ingresado,
- * lo gastado en personal y las horas que ha estado abierto.
+ * lo gastado en personal y las horas que ha estado abierto y cerrado.
  */
 export function avanzar(c, p, desde, hasta) {
-  const vacio = { visitantes: 0, entradas: Gran.CERO, ingresos: Gran.CERO, gastos: Gran.CERO, horasAbierto: 0 };
+  const vacio = { visitantes: 0, entradas: Gran.CERO, ingresos: Gran.CERO, gastos: Gran.CERO, horasAbierto: 0, horasCerrado: 0 };
   if (!(hasta > desde)) return vacio;
-  const { abiertas, efectivas } = H.recorrer(c, p, desde, hasta);
-  if (!abiertas) return vacio;
+  const { abiertas, efectivas, cerradas } = H.recorrer(c, p, desde, hasta);
+  if (!abiertas) return { ...vacio, horasCerrado: cerradas };
   const visitantes = visitantesPorHora(c, p) * efectivas;
   const ingresos = Gran.de(visitantes * ingresoPorVisitante(c, p));
   const gastos = Gran.de(costePersonalHora(c, p) * abiertas);
@@ -217,7 +221,7 @@ export function avanzar(c, p, desde, hasta) {
   p.estadisticas.visitantes += visitantes;
   p.estadisticas.entradasGanadas = p.estadisticas.entradasGanadas.mas(ingresos);
   p.estadisticas.gastosPersonal = Gran.de(p.estadisticas.gastosPersonal ?? 0).mas(gastos);
-  return { visitantes, entradas, ingresos, gastos, horasAbierto: abiertas };
+  return { visitantes, entradas, ingresos, gastos, horasAbierto: abiertas, horasCerrado: cerradas };
 }
 
 /**

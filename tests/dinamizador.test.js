@@ -5,6 +5,7 @@ import { Gran } from '../js/numeros.js';
 import { partidaNueva } from '../js/estado.js';
 import * as J from '../js/juego.js';
 import * as D from '../js/dinamizador.js';
+import { avanzarTiempo } from '../js/tiempo.js';
 import { generarResena } from '../js/opiniones.js';
 
 const leer = (f) => JSON.parse(readFileSync(new URL(`../data/${f}`, import.meta.url), 'utf8'));
@@ -26,7 +27,7 @@ function museo() {
 
 /** Hace pasar horas de reloj (sin tope de ausencia) y devuelve lo que ha cambiado. */
 const pasar = (p, desde, horas, azar = fijo(0.5)) =>
-  D.avanzarConProgramacion(c, p, { desde, ahora: desde + horas * HORA, azar });
+  avanzarTiempo(c, p, { desde, ahora: desde + horas * HORA, azar });
 
 test('los eventos del catálogo tienen los campos necesarios', () => {
   assert.ok(eventos.length >= 10);
@@ -106,8 +107,8 @@ test('si el evento termina durante una ausencia, cada tramo se cobra con su efec
   D.aceptarPropuesta(c, conEvento, T0, { azar: fijo(0.99) });
   const sinEvento = museo();
   // 48 h fuera: el evento dura la primera mitad (con un horario parecido en las dos)
-  const a = D.avanzarConProgramacion(c, conEvento, { desde: T0, ahora: T0 + 48 * HORA, azar: fijo(0.5) });
-  const b = D.avanzarConProgramacion(c, sinEvento, { desde: T0, ahora: T0 + 48 * HORA, azar: fijo(0.5) });
+  const a = avanzarTiempo(c, conEvento, { desde: T0, ahora: T0 + 48 * HORA, azar: fijo(0.5) });
+  const b = avanzarTiempo(c, sinEvento, { desde: T0, ahora: T0 + 48 * HORA, azar: fijo(0.5) });
   assert.ok(a.terminado);
   // Primera mitad con el evento (×1,5) y segunda con el prestigio ganado (+5 %): ≈ ×1,275 en total.
   const proporcion = a.visitantes / b.visitantes;
@@ -138,4 +139,28 @@ test('durante un evento el público lo comenta en el libro de visitas', () => {
   const r = generarResena(c, p, { azar: fijo(0.01) });
   assert.equal(r.factor, 'evento');
   assert.equal(r.evento, 'escape-room');
+});
+
+test('los eventos con fecha solo se proponen en ella, una vez al año', () => {
+  const p = museo();
+  const navidad = new Date(2026, 11, 23, 12).getTime();
+  const antes = new Date(2026, 11, 16, 12).getTime();
+  assert.equal(D.eventoDeFecha(c, p, antes), null);
+  assert.equal(D.eventoDeFecha(c, p, navidad).evento.id, 'belen-y-villancicos');
+  // Fuera de su fecha nunca sale en el sorteo
+  for (let i = 0; i < 40; i++) {
+    const prop = D.crearPropuesta(c, p, antes, { azar: fijo(i / 40) });
+    assert.ok(!c.eventos.get(prop.id)?.fecha, prop.id);
+  }
+  // En su fecha, el dinamizador vuelve enseguida aunque tuviera la visita para dentro de días
+  p.programacion.proximaVisita = new Date(navidad + 72 * HORA).toISOString();
+  pasar(p, navidad, 0.01);
+  assert.ok(Date.parse(p.programacion.proximaVisita) < navidad + HORA);
+  pasar(p, navidad + 0.01 * HORA, 1);
+  assert.equal(p.programacion.propuesta?.id, 'belen-y-villancicos');
+  assert.ok(Date.parse(p.programacion.propuesta.caduca) <= new Date(2027, 0, 7).getTime());
+  // Si se rechaza, no vuelve a proponerlo esa Navidad
+  D.rechazarPropuesta(c, p, navidad + HORA, { azar: fijo(0.5) });
+  assert.equal(D.eventoDeFecha(c, p, navidad + 2 * HORA), null);
+  assert.ok(D.eventoDeFecha(c, p, new Date(2027, 11, 23).getTime()), 'la Navidad siguiente sí');
 });

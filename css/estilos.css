@@ -1982,3 +1982,158 @@ select:focus-visible {
     animation: none;
   }
 }
+
+/* ── Trabajos con el museo cerrado ──────────────────────────────── */
+
+/* Tono de obra: ámbar de casco y señal, sin chocar con el granate de la marca */
+.trabajos {
+  border-color: rgb(183 121 31 / 0.25);
+  background:
+    repeating-linear-gradient(-45deg, rgb(183 121 31 / 0.09) 0 0.5rem, transparent 0.5rem 1rem) top / 100% 0.35rem no-repeat,
+    var(--superficie);
+}
+
+.trabajos .encabezado-ico {
+  color: var(--aviso);
+}
+
+.trabajos-lista {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trabajo {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-s);
+  background: var(--superficie-2);
+}
+
+.trabajo-texto {
+  flex: 1;
+  min-width: 0;
+}
+
+.trabajo-texto p {
+  margin: 0 0 0.2rem;
+}
+
+.trabajo .progreso > span {
+  background: linear-gradient(90deg, #f2c76b, var(--aviso));
+}
+
+p.pendiente-aviso {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+p.pendiente-aviso > span {
+  flex: 1;
+  min-width: 12rem;
+}
+
+p.pendiente-aviso .ico {
+  color: var(--aviso);
+}
+
+.pendiente {
+  display: inline-flex;
+  color: var(--aviso);
+}
+
+.pendiente .ico {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.hueco-reservado {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.5rem;
+  border-color: rgb(183 121 31 / 0.4);
+  background: rgb(183 121 31 / 0.06);
+  color: var(--aviso);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.hueco-reservado:hover {
+  background: rgb(183 121 31 / 0.06);
+}
+
+.pintura-pendiente::before {
+  content: '';
+  display: inline-block;
+  width: 0.65rem;
+  height: 0.65rem;
+  margin-right: 0.3rem;
+  border-radius: 50%;
+  background: var(--muestra);
+  vertical-align: -0.05rem;
+  box-shadow: 0 0 0 1px var(--linea);
+}
+
+.con-ico {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.con-ico .ico {
+  flex: none;
+  color: var(--aviso);
+}
+
+.lista-simple {
+  margin: 0.25rem 0 0.75rem;
+  padding-left: 1.2rem;
+}
+
+/* ── Calendario ─────────────────────────────────────────────────── */
+
+.calendario-lista {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0.5rem 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.calendario-lista li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.calendario-lista li > span:last-child {
+  display: flex;
+  flex-direction: column;
+}
+
+.calendario-fecha {
+  flex: none;
+  min-width: 6.5rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  color: var(--granate);
+}
+
+.pastilla-fecha {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: var(--granate-tinte);
+  color: var(--granate);
+}
+
+.pastilla-fecha .ico {
+  width: 1rem;
+  height: 1rem;
+}

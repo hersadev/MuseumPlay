@@ -29,6 +29,8 @@ const TRAZOS = {
   ojo: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   copiar: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   papelera: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  obras: '<path d="M4 17a8 8 0 0 1 16 0"/><path d="M10 9.3V6.5a2 2 0 0 1 4 0v2.8"/><path d="M3 17h18v2.5H3z"/>',
+  calendario: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17.5h2"/>',
 };
 
 /** <svg> de un icono; clase opcional para darle tamaño o color. */

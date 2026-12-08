@@ -9,7 +9,9 @@ import * as V from './vistas.js';
 import { crearEscena } from './escena.js';
 import { recibirOpiniones, marcarLeidas } from '../opiniones.js';
 import * as D from '../dinamizador.js';
+import { avanzarTiempo } from '../tiempo.js';
 import * as H from '../horario.js';
+import * as T from '../trabajos.js';
 
 const AUSENCIA_MINIMA_PARA_AVISAR = 60; // segundos
 const MOTIVOS = {
@@ -21,6 +23,9 @@ const MOTIVOS = {
   nombre_vacio: 'error.nombreVacio',
   horario_sin_dias: 'error.horarioSinDias',
   horario_no_valido: 'error.horarioNoValido',
+  ya_en_obras: 'error.yaEnObras',
+  sala_al_maximo: 'sala.alMaximo',
+  sin_trabajos: 'error.sinTrabajos',
 };
 
 /**
@@ -216,6 +221,18 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
     return r.ok;
   }
 
+  /**
+   * Resultado de algo que puede hacerse ya (colgar desde el almacén) o encargarse para cuando
+   * el museo cierre (trasladar, descolgar, pintar, ampliar): avisa de cuándo estará hecho.
+   */
+  function encargo(r, { inmediato = null, celebrar = null } = {}) {
+    if (r.ok && r.encargado) {
+      const trabajo = partida().trabajos.at(-1);
+      return resultado(r, t('aviso.encargado', { fin: V.textoFinTrabajo(c, partida(), trabajo.horas) }));
+    }
+    return resultado(r, inmediato, celebrar);
+  }
+
   // ── Acciones ─────────────────────────────────────────────────────
 
   const acciones = {
@@ -264,17 +281,25 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
       } else resultado(r);
     },
     'mejorar-obra': ({ id }) => resultado(J.mejorarObra(c, partida(), id), null, { obra: id }),
-    exponer: ({ id, sala }) => resultado(J.exponer(partida(), id, sala), null, { obra: id }),
+    exponer: ({ id, sala }) => encargo(T.moverObra(c, partida(), id, sala), { celebrar: { obra: id } }),
     colgar: ({ id }) => {
       const sala = ui.hoja?.sala;
-      if (resultado(J.exponer(partida(), id, sala), null, { obra: id }) && J.huecosLibres(partida(), sala) <= 0) cerrarHoja();
+      if (encargo(T.moverObra(c, partida(), id, sala), { celebrar: { obra: id } }) && J.huecosLibres(partida(), sala) <= 0) cerrarHoja();
     },
-    retirar: ({ id }) => resultado(J.retirar(partida(), id)),
+    retirar: ({ id }) => encargo(T.descolgarObra(c, partida(), id)),
+    'cancelar-trabajo': ({ id }) => resultado(T.cancelarTrabajo(c, partida(), id), t('aviso.trabajoAnulado')),
+    'cerrar-obras': () => {
+      const p = partida();
+      const ahora = Date.now();
+      if (!confirm(t('trabajos.cerrarConfirmar', { horas: Math.ceil(T.horasPendientes(p)) }))) return;
+      resultado(T.cerrarPorObras(c, p, ahora), t('aviso.cerradoObras', { estado: V.estadoHorario(c, p, ahora) }));
+    },
+    reabrir: () => resultado(T.reabrir(partida(), Date.now()), t('aviso.reabierto')),
     'abrir-sala': ({ sala }) => resultado(J.abrirSala(c, partida(), sala), t('aviso.salaAbierta', { sala: c.salas.get(sala).nombre }), { sala }),
-    'ampliar-sala': ({ sala }) => resultado(J.ampliarSala(c, partida(), sala)),
+    'ampliar-sala': ({ sala }) => encargo(T.ampliarSala(c, partida(), sala)),
     'mover-sala': ({ sala, delta }) => resultado(J.moverSala(partida(), sala, Number(delta))),
     color: ({ sala, color }) => {
-      if (resultado(J.pintarSala(c, partida(), sala, color || null))) cerrarHoja();
+      if (encargo(T.pintarSala(c, partida(), sala, color || null))) cerrarHoja();
     },
     mejorar: ({ tipo }) => resultado(J.comprarMejora(c, partida(), tipo)),
     // Copia el horario del primer día abierto (de lunes a domingo) a todos los días abiertos.
@@ -392,10 +417,10 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
   function cobrarAusencia(ahora = Date.now()) {
     const p = partida();
     const { desde, reales, recortado } = J.ventanaAusencia(c, p, ahora);
-    const ganado = D.avanzarConProgramacion(c, p, { desde, ahora });
+    const ganado = avanzarTiempo(c, p, { desde, ahora });
     const resenas = recibirOpiniones(c, p, ganado.visitantes, { maximo: c.eq.valoracion.resenasPorAusencia, repartirEn: (ahora - desde) / 1000, ahora: new Date(ahora) });
     p.ultimoTick = new Date(ahora).toISOString();
-    const algoQueContar = ganado.horasAbierto > 0 || ganado.terminado || ganado.propuesta;
+    const algoQueContar = ganado.horasAbierto > 0 || ganado.terminado || ganado.propuesta || ganado.trabajos.length;
     if (reales >= AUSENCIA_MINIMA_PARA_AVISAR && algoQueContar && !ui.hoja) {
       abrirHoja({ tipo: 'ausencia' }, V.hojaAusencia({
         segundos: duracionLegible(reales),
@@ -407,6 +432,7 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
         resenas,
         terminado: ganado.terminado,
         propuesta: ganado.propuesta,
+        trabajos: ganado.trabajos,
         c,
       }));
     } else {
@@ -427,10 +453,18 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
   let acogidaVista = false;
   let abiertoVisto = null;
 
-  /** Avisa de lo que ha hecho el dinamizador: un evento que acaba o una propuesta nueva. */
-  function avisarProgramacion({ terminado, propuesta }) {
+  /** Avisa de lo que ha pasado solo: un evento que acaba, una propuesta nueva o trabajos terminados. */
+  function avisarProgramacion({ terminado, propuesta, trabajos = [], reabierto = false }) {
+    for (const tr of trabajos) {
+      if (tr.fallido) continue;
+      if (tr.obra) escena.celebrar({ obra: tr.obra });
+      else escena.celebrar({ sala: tr.sala });
+    }
     if (terminado) avisar(V.textoFinEvento(c, terminado));
     else if (propuesta) avisar(t('aviso.dinamizador'));
+    else if (trabajos.length === 1) avisar(V.textoTrabajoHecho(c, trabajos[0]));
+    else if (trabajos.length > 1) avisar(t('aviso.trabajosHechos', { n: trabajos.length }));
+    else if (reabierto) avisar(t('aviso.reabierto'));
   }
 
   function bucle() {
@@ -441,12 +475,13 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
       cobrarAusencia(ahora);
       pintarTodo();
     } else {
-      const cambios = D.avanzarConProgramacion(c, partida(), { desde: ahora - segundos * 1000, ahora });
+      const cambios = avanzarTiempo(c, partida(), { desde: ahora - segundos * 1000, ahora });
       const { visitantes } = cambios;
       const revelada = D.acogidaRevelada(c, partida(), ahora);
       // Al abrir o cerrar el museo cambian la escena, la cabecera y el horario a la vista.
       const abierto = H.abierto(c, partida(), ahora);
-      if (cambios.terminado || cambios.propuesta || cambios.caducada || revelada !== acogidaVista || abierto !== abiertoVisto) {
+      const trabajos = cambios.trabajos.length > 0 || cambios.reabierto;
+      if (cambios.terminado || cambios.propuesta || cambios.caducada || trabajos || revelada !== acogidaVista || abierto !== abiertoVisto) {
         acogidaVista = revelada;
         abiertoVisto = abierto;
         guardar();

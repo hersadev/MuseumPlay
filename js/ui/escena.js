@@ -2,12 +2,16 @@
 // las obras colgadas (pixeladas a partir de su imagen real) y visitantes que pasean y opinan.
 // Sigue la hora real: por las ventanas se ve el día o la noche, entra más gente en hora punta
 // (escolares entre semana por la mañana, familias y turistas el fin de semana) y, fuera de
-// horario, las luces se apagan y el vigilante hace la ronda con su linterna.
+// horario, las luces se apagan y el vigilante hace la ronda con su linterna. Si hay trabajos
+// encargados, los operarios aprovechan el cierre (con su foco, escalera, andamio o rodillo) y,
+// de día, unos conos avisan de que hay obras pendientes. Según el calendario, el vestíbulo se
+// adorna: árbol y guirnalda en Navidad, banderines el Día de los Museos.
 //
 // Se dibuja en un lienzo de baja resolución que el CSS amplía sin suavizar (image-rendering: pixelated).
 
 import * as J from '../juego.js';
 import * as H from '../horario.js';
+import * as K from '../calendario.js';
 import { sugerencias } from '../opiniones.js';
 
 const ALTO = 72;
@@ -28,6 +32,8 @@ const BUZON = { x: 21, y: 28, w: 6, h: 9 };
 const DINAMIZADOR = { x: 20, y: SUELO + 1, w: 7, h: 11 };
 const PRESTAMO = { x: 30, y: 11, w: 16, h: 12 };
 const BANDERINES = ['#e0245e', '#f0c96a', '#2e86de', '#27ae60', '#f39c12'];
+const GUIRNALDA = ['#c0392b', '#27ae60', '#f0c96a'];
+const ARBOL = { x: 23, base: SUELO - 1 }; // árbol de Navidad del vestíbulo, bajo el buzón
 const CIELO = { dia: '#87b5d6', crepusculo: '#d98a68', noche: '#1b2340' };
 // Cuánto se oscurece el museo con las luces apagadas, según la luz que entra por las ventanas
 const OSCURIDAD = { dia: 0.35, crepusculo: 0.5, noche: 0.65 };
@@ -186,7 +192,15 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
     const ahora = Date.now();
     const abierto = H.abierto(c, p, ahora);
     if (abierto !== momento.abierto) pendienteDibujo = true;
-    momento = { abierto, luz: H.luz(ahora), publico: H.publico(c, ahora), inauguracion: H.enInauguracion(p, ahora) };
+    const fechas = K.tipoDeDia(c, ahora).fechas;
+    momento = {
+      abierto,
+      luz: H.luz(ahora),
+      publico: H.publico(c, ahora),
+      inauguracion: H.enInauguracion(p, ahora),
+      navidad: fechas.includes('navidad'),
+      fiesta: fechas.includes('dia-museos'),
+    };
     ultimoMomento = reloj;
   }
 
@@ -489,10 +503,10 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
     rect(x - 2, y, 5, 1, 'rgba(0,0,0,0.18)');
   }
 
-  /** Guirnalda de banderines bajo la moldura mientras dura un evento. */
-  function dibujarBanderines() {
+  /** Guirnalda de banderines bajo la moldura mientras dura un evento (roja, verde y dorada en Navidad). */
+  function dibujarBanderines(colores = BANDERINES) {
     for (let x = 1, i = 0; x < disposicion.ancho - 2; x += 4, i++) {
-      const color = BANDERINES[i % BANDERINES.length];
+      const color = colores[i % colores.length];
       rect(x, 9, 3, 1, color);
       rect(x + 1, 10, 1, 1, color);
     }
@@ -518,6 +532,127 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
       rect(bx + 1, by, 5, 7, '#ffffff');
       rect(bx + 2, by + 7, 2, 1, '#ffffff');
       icono('idea', bx + 1, by + 1);
+    }
+  }
+
+  // ── Trabajos y adornos ──────────────────────────────────────────
+
+  /** Árbol de Navidad con luces que parpadean y estrella dorada. */
+  function dibujarArbol() {
+    const { x, base } = ARBOL;
+    rect(x - 1, base - 1, 2, 2, '#5d4037');
+    const filas = [7, 7, 5, 5, 3, 3, 1];
+    filas.forEach((w, i) => rect(x - Math.floor(w / 2), base - 2 - i * 1.5, w, 2, i % 2 ? '#1e7a3c' : '#27ae60'));
+    const luces = ['#e0245e', '#f0c96a', '#2e86de'];
+    for (let i = 0; i < 5; i++) {
+      if ((Math.floor(reloj * 2) + i) % 3) rect(x - 2 + ((i * 3) % 5), base - 3 - i * 2, 1, 1, luces[i % luces.length]);
+    }
+    rect(x, base - 13, 1, 1, '#f0c96a');
+    rect(x - 1, base - 12, 3, 1, '#f0c96a');
+  }
+
+  /** Dónde trabaja cada encargo: junto a la obra, en el borde de la pintura o al fondo de la sala. */
+  function puestosDeTrabajo() {
+    const puestos = [];
+    for (const tr of p.trabajos ?? []) {
+      if (tr.obra) {
+        const m = disposicion.marcos.find((k) => k.id === tr.obra && !k.prestada);
+        if (m) puestos.push({ tr, x: m.x + m.w / 2, marco: m });
+        continue;
+      }
+      const sala = disposicion.salas.find((k) => k.id === tr.sala);
+      if (!sala) continue;
+      if (tr.tipo === 'pintar') puestos.push({ tr, x: sala.x + 3 + (ANCHO_SALA - 6) * avance(tr), sala });
+      else puestos.push({ tr, x: sala.x + ANCHO_SALA - 12, sala });
+    }
+    return puestos;
+  }
+
+  const avance = (tr) => Math.max(0, Math.min(1, 1 - tr.horas / tr.total));
+
+  /** La pintura nueva cubre la pared de izquierda a derecha según avanza el trabajo. */
+  function dibujarPinturaNueva() {
+    for (const tr of p.trabajos ?? []) {
+      if (tr.tipo !== 'pintar') continue;
+      const sala = disposicion.salas.find((k) => k.id === tr.sala);
+      const ancho = Math.round((ANCHO_SALA - 3) * avance(tr));
+      if (!sala || ancho <= 0) continue;
+      const color = tr.color ?? c.salas.get(tr.sala).color;
+      rect(sala.x + 3, 9, ancho, SUELO - 12, color);
+      for (let i = 6; i < ancho; i += 6) rect(sala.x + 3 + i, 10, 1, SUELO - 13, tono(color, -0.06));
+    }
+  }
+
+  /** Escaleras y andamios: se quedan montados mientras el trabajo no termina. */
+  function dibujarAndamiaje() {
+    for (const { tr, x, marco, sala } of puestosDeTrabajo()) {
+      if (marco) {
+        // Escalera apoyada junto a la obra que se descuelga o se traslada
+        const x0 = Math.round(marco.x + marco.w + 1);
+        const arriba = marco.y + 2;
+        rect(x0, arriba, 1, ALTO - 6 - arriba, '#b08a5a');
+        rect(x0 + 3, arriba, 1, ALTO - 6 - arriba, '#b08a5a');
+        for (let y = arriba + 2; y < ALTO - 6; y += 3) rect(x0, y, 4, 1, '#b08a5a');
+      } else if (tr.tipo === 'ampliar') {
+        // Andamio al fondo de la sala, con su plancha
+        const x0 = Math.round(x - 4);
+        for (const dx of [0, 9]) rect(x0 + dx, 12, 1, ALTO - 18, '#9aa4ad');
+        for (const y of [20, 34, 48]) rect(x0 - 1, y, 12, 1, '#7b8790');
+        rect(x0 - 1, 33, 12, 2, '#c59b62');
+      } else if (tr.tipo === 'pintar' && sala) {
+        rect(Math.round(x) + 3, ALTO - 9, 3, 3, '#ecf0f1'); // bote de pintura
+        rect(Math.round(x) + 3, ALTO - 9, 3, 1, tr.color ?? c.salas.get(tr.sala).color);
+      }
+    }
+  }
+
+  /** Un operario de casco amarillo y mono naranja, trabajando (los brazos se mueven). */
+  function dibujarOperario(x0, tipo, fase) {
+    const x = Math.round(x0);
+    const y = ALTO - 8;
+    const golpe = Math.floor(reloj * 3 + fase) % 2;
+    rect(x - 2, y - 10, 5, 1, '#f1c40f');
+    rect(x - 1, y - 11, 3, 1, '#f1c40f');
+    rect(x - 1, y - 9, 3, 2, '#e0ac85');
+    rect(x - 2, y - 7, 5, 5, '#e67e22');
+    rect(x - 2, y - 5, 5, 1, '#f5f6fa'); // banda reflectante
+    rect(x - 1, y - 2, 1, 2, '#34495e');
+    rect(x + 1, y - 2, 1, 2, '#34495e');
+    rect(x - 2, y, 5, 1, 'rgba(0,0,0,0.18)');
+    if (tipo === 'pintar') {
+      // Rodillo con alargador, de arriba abajo
+      const alto = 18 + golpe * 4;
+      rect(x + 3, y - 6 - alto, 1, alto, '#7f8c8d');
+      rect(x + 2, y - 8 - alto, 4, 2, '#ecf0f1');
+    } else if (tipo === 'ampliar') {
+      rect(x + 3, y - 8 - golpe * 2, 1, 3, '#5d4037'); // martillo
+      rect(x + 2, y - 9 - golpe * 2, 3, 1, '#7f8c8d');
+    } else {
+      rect(x + 3, y - 9 - golpe, 1, 4, '#e67e22'); // brazo hacia la obra
+    }
+  }
+
+  /** Con el museo cerrado, cada encargo tiene su foco y su operario. */
+  function dibujarOperarios() {
+    puestosDeTrabajo().forEach(({ tr, x }, i) => {
+      ctx.fillStyle = 'rgba(255,236,170,0.16)';
+      ctx.fillRect(Math.round(x) - 13, 9, 26, ALTO - 9);
+      dibujarOperario(x - 3, tr.tipo, i);
+    });
+  }
+
+  /** De día, un cono en cada sala con trabajos pendientes. */
+  function dibujarConos() {
+    const salas = new Set((p.trabajos ?? []).flatMap((tr) => [tr.sala, tr.destino]).filter(Boolean));
+    for (const s of disposicion.salas) {
+      if (!salas.has(s.id)) continue;
+      const x = s.x + ANCHO_SALA - 7;
+      const y = SUELO + 6;
+      rect(x + 1, y - 5, 1, 1, '#e67e22');
+      rect(x, y - 4, 3, 1, '#f5f6fa');
+      rect(x, y - 3, 3, 2, '#e67e22');
+      rect(x - 1, y - 1, 5, 1, '#e67e22');
+      rect(x - 1, y, 5, 1, 'rgba(0,0,0,0.2)');
     }
   }
 
@@ -640,15 +775,23 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzo
     ctx.clearRect(0, 0, lienzo.width, lienzo.height);
     dibujarVestibulo();
     disposicion.salas.forEach(dibujarSala);
+    dibujarPinturaNueva();
     dibujarVentanas();
-    if (evento || momento.inauguracion) dibujarBanderines(); // también el día de la inauguración
+    if (momento.navidad && !evento) dibujarBanderines(GUIRNALDA);
+    else if (evento || momento.inauguracion || momento.fiesta) dibujarBanderines(); // también la inauguración y el Día de los Museos
     disposicion.marcos.forEach(dibujarMarco);
     dibujarSuelo();
+    if (momento.navidad) dibujarArbol();
+    if (p.trabajos?.length) {
+      if (momento.abierto) dibujarConos();
+      else dibujarAndamiaje();
+    }
     const ordenados = [...visitantes].sort((a, b) => a.y - b.y);
     ordenados.forEach(dibujarVisitante);
     if (hayPropuesta) dibujarDinamizador();
     if (!momento.abierto) {
       dibujarOscuridad();
+      dibujarOperarios();
       dibujarVigilante();
     }
     ordenados.forEach(dibujarBocadillo);

@@ -2,10 +2,12 @@
   {
     "id": "noche-de-los-museos",
     "nombre": "La noche de los museos",
-    "descripcion": "Abrir de noche con música en directo y visitas a la luz de linternas.",
+    "descripcion": "Para el Día Internacional de los Museos: abrir de noche con música en directo y visitas a la luz de linternas.",
+    "fecha": "dia-museos",
+    "antelacion": 2,
     "dias": [1, 2],
     "amplitud": 0.5,
-    "sesgo": 0.4
+    "sesgo": 0.5
   },
   {
     "id": "taller-infantil",
@@ -57,11 +59,12 @@
   },
   {
     "id": "cine-de-verano",
-    "nombre": "Ciclo de cine en el patio",
-    "descripcion": "Películas sobre pintores y artistas, proyectadas al caer la tarde.",
+    "nombre": "Cine de verano en el patio",
+    "descripcion": "Películas sobre pintores y artistas, proyectadas al aire libre cuando cae el sol.",
+    "fecha": "verano",
     "dias": [3, 5],
     "amplitud": 0.25,
-    "sesgo": 0.1
+    "sesgo": 0.3
   },
   {
     "id": "concurso-fotografia",
@@ -73,11 +76,13 @@
   },
   {
     "id": "fiesta-de-epoca",
-    "nombre": "Fiesta de disfraces de época",
-    "descripcion": "Entrada especial para quien venga vestido como en alguno de los cuadros.",
+    "nombre": "Carnaval de época",
+    "descripcion": "Por Carnaval, entrada especial para quien venga disfrazado como alguien de los cuadros.",
+    "fecha": "carnaval",
+    "antelacion": 3,
     "dias": [1, 2],
     "amplitud": 0.45,
-    "sesgo": 0.05
+    "sesgo": 0.3
   },
   {
     "id": "rodaje",
@@ -110,5 +115,54 @@
     "dias": [3, 5],
     "amplitud": 0.2,
     "sesgo": 0.1
+  },
+  {
+    "id": "san-valentin",
+    "nombre": "Amores pintados",
+    "descripcion": "Por San Valentín, un recorrido por las parejas, los besos y los desamores de la colección.",
+    "fecha": "san-valentin",
+    "antelacion": 2,
+    "dias": [1, 2],
+    "amplitud": 0.3,
+    "sesgo": 0.3
+  },
+  {
+    "id": "musica-sacra",
+    "nombre": "Música sacra en Semana Santa",
+    "descripcion": "Un coro canta polifonía de la época entre los retablos y las tallas.",
+    "fecha": "semana-santa",
+    "antelacion": 2,
+    "dias": [3, 5],
+    "amplitud": 0.35,
+    "sesgo": 0.35
+  },
+  {
+    "id": "dia-del-libro",
+    "nombre": "Lecturas ante los cuadros",
+    "descripcion": "Por el Día del Libro, escritores leen en voz alta textos inspirados en las obras.",
+    "fecha": "dia-libro",
+    "antelacion": 2,
+    "dias": [1, 2],
+    "amplitud": 0.25,
+    "sesgo": 0.3
+  },
+  {
+    "id": "tenorio",
+    "nombre": "Don Juan Tenorio entre las obras",
+    "descripcion": "Por Todos los Santos, actores representan escenas del Tenorio de sala en sala, a la luz de las velas.",
+    "fecha": "difuntos",
+    "antelacion": 2,
+    "dias": [2, 3],
+    "amplitud": 0.4,
+    "sesgo": 0.35
+  },
+  {
+    "id": "belen-y-villancicos",
+    "nombre": "Belén y villancicos",
+    "descripcion": "Un belén artesano en el vestíbulo y un coro de villancicos los fines de semana de Navidad.",
+    "fecha": "navidad",
+    "dias": [5, 8],
+    "amplitud": 0.35,
+    "sesgo": 0.45
   }
 ]

@@ -147,8 +147,8 @@ test('avanzar cobra las horas abiertas según la afluencia y descuenta el person
   const p = partidaNueva();
   J.abrirSala(c, p, 'antiguedad');
   p.obras.a = { nivel: 1, sala: 'antiguedad' };
-  // Martes a las 12:00 (hora local): abierto con el horario inicial
-  const desde = new Date(2026, 11, 8, 12).getTime();
+  // Martes a las 12:00 (hora local), sin festivos cerca: abierto con el horario inicial
+  const desde = new Date(2026, 11, 15, 12).getTime();
   const ganado = J.avanzar(c, p, desde, desde + 100e3);
   const afluencia = equilibrio.horario.afluencia.porHora[12] * equilibrio.horario.afluencia.porDia[2];
   const ingresos = (J.ingresosPorHora(c, p) * afluencia * 100) / 3600;
@@ -163,8 +163,8 @@ test('con el museo cerrado no entra nadie ni se paga personal', () => {
   const p = partidaNueva();
   J.abrirSala(c, p, 'antiguedad');
   p.obras.a = { nivel: 1, sala: 'antiguedad' };
-  const noche = new Date(2026, 11, 8, 22).getTime(); // martes a las 22:00
-  const lunes = new Date(2026, 11, 7, 12).getTime(); // cierra los lunes
+  const noche = new Date(2026, 11, 15, 22).getTime(); // martes a las 22:00
+  const lunes = new Date(2026, 11, 14, 12).getTime(); // cierra los lunes
   for (const desde of [noche, lunes]) {
     const ganado = J.avanzar(c, p, desde, desde + 3600e3);
     assert.equal(ganado.visitantes, 0);
