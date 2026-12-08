@@ -203,17 +203,7 @@ export function vistaMejoras(c, p) {
         ? t('mejora.audioguias.efecto', { pct: pct(m.audioguias.efecto), idioma: siguiente.nombre })
         : t('mejora.audioguias.todas'),
       actual: idiomas ? t('mejora.audioguias.actual', { idiomas }) : t('mejora.audioguias.ninguna'),
-    })}
-
-    <section class="bloque estadisticas">
-      <h2>${esc(t('estadisticas.titulo'))}</h2>
-      <dl>
-        <dt>${esc(t('estadisticas.visitantes'))}</dt><dd>${dinero(p.estadisticas.visitantes)}</dd>
-        <dt>${esc(t('estadisticas.entradas'))}</dt><dd>${dinero(p.estadisticas.entradasGanadas)}</dd>
-        <dt>${esc(t('estadisticas.obras'))}</dt><dd>${Object.keys(p.obras).length} / ${c.listaObras.length}</dd>
-        <dt>${esc(t('estadisticas.prestigio'))}</dt><dd>${String(p.prestigio ?? 0).replace('-', '−')}</dd>
-      </dl>
-    </section>`;
+    })}`;
 }
 
 // ── Ajustes ───────────────────────────────────────────────────────────
@@ -524,4 +514,78 @@ export function hojaPropuesta(c, p) {
       <button class="boton" type="button" data-accion="aceptar-propuesta">${esc(t('propuesta.aceptar'))}</button>
       <button class="boton boton-secundario" type="button" data-accion="rechazar-propuesta">${esc(t('propuesta.rechazar'))}</button>
     </div>`;
+}
+
+// ── Estadísticas del museo (panel lateral en pantallas anchas, hoja en el móvil) ──
+
+const por = (x) => `×${x.toFixed(2).replace('.', ',')}`;
+const conSigno = (n) => (n > 0 ? `+${n}` : String(n).replace('-', '−'));
+
+function filas(lista) {
+  return `<dl>${lista.filter(Boolean).map(([dt, dd]) => `<dt>${esc(dt)}</dt><dd>${dd}</dd>`).join('')}</dl>`;
+}
+
+export function estadisticas(c, p, ahora = Date.now()) {
+  const ids = Object.keys(p.obras);
+  const expuestas = ids.filter((id) => p.obras[id].sala).length;
+  const huecos = p.salas.reduce((s, sala) => s + sala.huecos, 0);
+  const porRareza = Object.keys(c.eq.rarezas)
+    .map((r) => [r, ids.filter((id) => c.obras.get(id)?.rareza === r).length])
+    .filter(([, n]) => n)
+    .map(([r, n]) => `<span class="punto punto-${r}" title="${esc(c.eq.rarezas[r].nombre)}"></span>${n}`)
+    .join(' ');
+  const resenas = p.opiniones.resenas;
+  const buenas = resenas.filter((r) => r.positiva).length;
+  const historial = p.programacion.historial;
+  const exitos = historial.filter((h) => h.resultado === 'exito').length;
+  const dias = Math.max(1, Math.floor((ahora - Date.parse(p.creada)) / 86400e3) + 1);
+  const actual = p.programacion.actual;
+
+  return `
+    <h2>${esc(t('estadisticas.titulo'))}</h2>
+
+    <section class="estadisticas">
+      <h3>${esc(t('estadisticas.ahora'))}</h3>
+      ${filas([
+        [t('estadisticas.visitantesHora'), ritmo(J.visitantesPorHora(c, p))],
+        [t('estadisticas.entradasHora'), ritmo(J.ingresosPorHora(c, p))],
+        [t('estadisticas.porVisitante'), ritmo(J.ingresoPorVisitante(c, p))],
+        [t('estadisticas.valoracion'), `<span class="estrellas">${estrellas(J.valoracion(c, p))}</span> ${esc(notaTexto(J.valoracion(c, p)))}`],
+        [t('estadisticas.prestigio'), esc(conSigno(p.prestigio ?? 0))],
+      ])}
+      ${actual ? `<p class="estadisticas-evento">🎉 ${esc(t('estadisticas.evento', { nombre: nombreProgramacion(c, actual) }))}</p>` : ''}
+    </section>
+
+    <section class="estadisticas">
+      <h3>${esc(t('estadisticas.desglose'))}</h3>
+      ${filas([
+        [t('estadisticas.base'), `${ritmo(J.atractivoTotal(c, p))}/h`],
+        [t('estadisticas.multMejoras'), por(J.multiplicadorVisitantes(c, p))],
+        [t('estadisticas.multValoracion'), por(J.multiplicadorValoracion(c, p))],
+        [t('estadisticas.multPrestigio'), por(J.multiplicadorPrestigio(c, p))],
+        actual && [t('estadisticas.multEvento'), por(J.multiplicadorEvento(p))],
+      ])}
+    </section>
+
+    <section class="estadisticas">
+      <h3>${esc(t('estadisticas.coleccion'))}</h3>
+      ${filas([
+        [t('estadisticas.obras'), `${ids.length} / ${c.listaObras.length}`],
+        porRareza && [t('estadisticas.porRareza'), porRareza],
+        [t('estadisticas.expuestas'), `${expuestas} / ${huecos}`],
+        [t('estadisticas.almacen'), String(ids.length - expuestas)],
+        [t('estadisticas.salas'), `${p.salas.length} / ${c.listaSalas.length}`],
+      ])}
+    </section>
+
+    <section class="estadisticas">
+      <h3>${esc(t('estadisticas.historia'))}</h3>
+      ${filas([
+        [t('estadisticas.dias'), String(dias)],
+        [t('estadisticas.visitantes'), dinero(p.estadisticas.visitantes)],
+        [t('estadisticas.entradas'), dinero(p.estadisticas.entradasGanadas)],
+        [t('estadisticas.resenas'), resenas.length ? t('estadisticas.resenasValor', { n: resenas.length, pct: Math.round((buenas / resenas.length) * 100) }) : '0'],
+        [t('estadisticas.eventos'), historial.length ? t('estadisticas.eventosValor', { n: historial.length, exitos }) : '0'],
+      ])}
+    </section>`;
 }

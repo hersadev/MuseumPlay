@@ -26,6 +26,7 @@
         <span id="nota-numero">—</span>
         <span id="quejas" class="quejas" hidden></span>
       </button>
+      <button id="ver-estadisticas" class="boton-estadisticas" type="button" data-accion="estadisticas" aria-label="Estadísticas del museo" title="Estadísticas del museo">📊</button>
     </div>
     <p class="barra-entradas"><span id="entradas">0</span> <span class="barra-unidad" data-i18n="cabecera.entradas">entradas</span></p>
     <p id="ritmos" class="barra-ritmos"></p>
@@ -34,6 +35,8 @@
   <section id="escena" class="escena" aria-label="Vista del museo"></section>
 
   <main id="vista" class="vista" aria-live="off"></main>
+
+  <aside id="panel-estadisticas" class="panel-lateral" aria-label="Estadísticas del museo"></aside>
 
   <nav class="pestanas" aria-label="Secciones">
     <button type="button" data-pestana="museo" aria-current="page"><span aria-hidden="true">🏛</span><span data-i18n="pestana.museo">Museo</span></button>

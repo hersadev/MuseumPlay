@@ -91,6 +91,7 @@ img {
 }
 
 .barra-nombre {
+  min-width: 0;
   font-family: var(--fuente-titulo);
   font-size: 0.95rem;
   color: var(--dorado);
@@ -526,11 +527,85 @@ img {
   margin: 0.2rem 0;
 }
 
+.estadisticas {
+  margin-bottom: 0.75rem;
+}
+
 .estadisticas dl {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 0.35rem 1rem;
-  margin: 0.5rem 0 0;
+  margin: 0.4rem 0 0;
+  font-size: 0.9rem;
+}
+
+.estadisticas dd .estrellas {
+  color: var(--legendaria);
+}
+
+.estadisticas dd {
+  text-align: end;
+}
+
+.estadisticas .punto {
+  display: inline-block;
+  margin: 0 0.2rem 0 0.5rem;
+  vertical-align: 0.05em;
+}
+
+.estadisticas-evento {
+  margin: 0.4rem 0 0;
+  font-size: 0.9rem;
+}
+
+/* ── Estadísticas: botón en la barra (móvil) y panel lateral (pantallas anchas) ── */
+
+.boton-estadisticas {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid rgb(240 201 106 / 0.45);
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.15);
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.panel-lateral {
+  display: none;
+}
+
+@media (min-width: 64rem) {
+  body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    grid-template-rows: auto auto 1fr;
+    min-height: 100vh;
+  }
+
+  .barra { grid-column: 1 / -1; grid-row: 1; }
+  .escena { grid-column: 1; grid-row: 2; }
+  .vista { grid-column: 1; grid-row: 3; width: 100%; }
+
+  .panel-lateral {
+    display: block;
+    grid-column: 2;
+    grid-row: 2 / span 2;
+    position: sticky;
+    top: var(--alto-barra, 7rem);
+    align-self: start;
+    max-height: calc(100vh - var(--alto-barra, 7rem) - var(--alto-pestanas));
+    overflow-y: auto;
+    padding: 1rem 1.25rem 1.5rem;
+    border-left: 1px solid var(--borde);
+    background: var(--papel-claro);
+  }
+
+  .boton-estadisticas {
+    display: none;
+  }
 }
 
 .estadisticas dt {

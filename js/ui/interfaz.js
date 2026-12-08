@@ -85,14 +85,34 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
     else if (tipo === 'pintar') cuerpoHoja.innerHTML = V.hojaPintar(c, p, sala);
     else if (tipo === 'opiniones') cuerpoHoja.innerHTML = V.hojaOpiniones(c, p);
     else if (tipo === 'propuesta') cuerpoHoja.innerHTML = V.hojaPropuesta(c, p);
+    else if (tipo === 'estadisticas') cuerpoHoja.innerHTML = V.estadisticas(c, p);
     actualizarBotones();
   }
+
+  // En pantallas anchas las estadísticas van en un panel al lado; en el móvil, en una hoja.
+  const pantallaAncha = matchMedia('(min-width: 64rem)');
+  const panel = $('#panel-estadisticas');
+
+  /** Refresca las estadísticas que estén a la vista (panel lateral u hoja abierta). */
+  function pintarEstadisticas() {
+    if (pantallaAncha.matches && document.visibilityState === 'visible') panel.innerHTML = V.estadisticas(c, partida());
+    if (ui.hoja?.tipo === 'estadisticas') pintarHoja();
+  }
+  pantallaAncha.addEventListener('change', () => {
+    if (pantallaAncha.matches && ui.hoja?.tipo === 'estadisticas') cerrarHoja();
+    pintarEstadisticas();
+  });
+
+  // El panel se pega justo debajo de la barra, que cambia de alto según el contenido.
+  const barra = $('.barra');
+  new ResizeObserver(() => document.documentElement.style.setProperty('--alto-barra', `${barra.offsetHeight}px`)).observe(barra);
 
   function pintarTodo() {
     escena.actualizar(c, partida());
     pintarCabecera();
     pintarVista();
     pintarHoja();
+    pintarEstadisticas();
   }
 
   /** Activa o desactiva los botones con precio según las entradas que hay. */
@@ -167,6 +187,7 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
 
   const acciones = {
     opiniones: abrirOpiniones,
+    estadisticas: () => abrirHoja({ tipo: 'estadisticas' }),
     'ver-propuesta': () => abrirHoja({ tipo: 'propuesta' }),
     'aceptar-propuesta': () => {
       const p = partida();
@@ -377,6 +398,7 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
       ultimo = Date.now();
       requestAnimationFrame(bucle);
       setInterval(actualizarBotones, 500);
+      setInterval(pintarEstadisticas, 1000);
     },
     ponerVersion(version) {
       ui.version = version;
