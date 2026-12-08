@@ -90,12 +90,20 @@ Cada jugador monta su propio museo; no hay un camino fijo:
 - **Dónde va cada obra:** cualquier obra se puede colgar en cualquier sala. Si está en la sala de su época, atrae un 50 % más (ambientación). Los huecos son limitados, así que hay que elegir qué se expone y qué queda en el almacén.
 - **Cómo se ve:** nombre del museo, orden del recorrido y color de las paredes de cada sala.
 
+### Ritmo realista
+
+Esto no es un *clicker*: el dinero no sale de tocar un botón, sino de los visitantes que atrae el museo.
+
+- **Visitantes por hora, no por segundo:** cada obra atrae a unas pocas personas por hora según su rareza (común 3, rara 8, épica 20, legendaria 60; un 50 % más en la sala de su época). Un museo recién abierto con tres obras recibe unas 15 personas por hora.
+- **Crecimiento gradual:** con 10 minutos de juego al día, la simulación da unos 15 visitantes/h el día 1, unos 300 el día 7 y unos 3.500 el día 30 (un museo nacional grande), con las 5 salas hacia el día 40.
+- **Sin taquilla manual:** no hay botón para «atender» visitantes. Lo que cuenta es qué obras se compran, dónde se cuelgan y cómo se cuida al público.
+
 ### Lo que opinan los visitantes
 
 No a todos les gusta lo mismo, y lo dicen:
 
 - **Valoración (1–5 ★):** media ponderada de cinco factores: huecos llenos, obras en la sala de su época, servicios a la altura del público (cuanta más gente, más guías, cafetería, tienda y audioguías se esperan), variedad de épocas y obras maestras. Multiplica los visitantes: ×0,7 con 1 ★, ×1 con 3 ★ y ×1,3 con 5 ★.
-- **Libro de visitas:** reseñas positivas y negativas que nacen de esos factores («Las Meninas me han dejado sin palabras», «No había dónde tomar un café»).
+- **Libro de visitas:** reseñas positivas y negativas que nacen de esos factores («Me he quedado sin palabras delante de Las Meninas», «Dos horas de visita y ni un café»). Escribe uno de cada 6 visitantes, así que un museo pequeño recibe pocas y uno grande, muchas; tras una ausencia se guardan como mucho 5.
 - **Hojas de sugerencias:** lo que más se echa en falta, con un acceso directo a cómo arreglarlo.
 - **En la escena:** bocadillos sobre los visitantes (♥, !, ☕, ☹) y un buzón en el vestíbulo que avisa de quejas nuevas.
 
@@ -150,10 +158,11 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 - [x] Exportar e importar la partida como texto, como respaldo
 - [x] Personalización: elegir obras, orden de apertura de salas, dónde cuelga cada obra, orden del recorrido, color de paredes y nombre del museo
 - [x] Equilibrio inicial en `data/equilibrio.json`, comprobado con `npm run simular` con el catálogo definitivo
-- [x] Vista del museo en pixel art: las salas en el orden del recorrido, con el color de sus paredes, las obras colgadas en miniatura y visitantes paseando según los visitantes por segundo, para que el museo se vea crecer
-- [ ] Escena protagonista: más grande, bocadillos sobre los visitantes según lo que opinan, monedas en la taquilla, destellos al comprar y buzón de sugerencias en el vestíbulo
-- [ ] Valoración del museo (1–5 ★) según huecos llenos, ambientación, servicios, variedad y obras maestras; multiplica los visitantes (×0,7 a ×1,3)
-- [ ] Libro de visitas con reseñas positivas y negativas, y hojas de sugerencias que llevan a la solución
+- [x] Vista del museo en pixel art: las salas en el orden del recorrido, con el color de sus paredes, las obras colgadas en miniatura y visitantes paseando según los visitantes por hora, para que el museo se vea crecer
+- [x] Escena protagonista: más grande (se adapta al alto de la pantalla), bocadillos sobre los visitantes según lo que opinan, monedas al entrar cada visitante, destellos al comprar, colgar, mejorar o abrir sala, y buzón de sugerencias en el vestíbulo que avisa de quejas nuevas
+- [x] Valoración del museo (1–5 ★) según huecos llenos, ambientación, servicios, variedad y obras maestras; multiplica los visitantes (×0,7 a ×1,3)
+- [x] Libro de visitas con reseñas positivas y negativas, y hojas de sugerencias que llevan a la solución
+- [x] Ritmo realista: visitantes por hora según las obras expuestas, sin taquilla manual (no es un *clicker*), y equilibrio rehecho con `npm run simular`
 - [ ] Una semana jugando a diario sin perder la partida (condición para cerrar la fase)
 
 **Fase 2 · Jugadores y sincronización**
