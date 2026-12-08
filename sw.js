@@ -4,8 +4,11 @@
 // El navegador detecta que sw.js ha cambiado, instala la versión nueva y la app
 // muestra el aviso «Hay una versión nueva del juego».
 
-const VERSION = '0.0.1';
+const VERSION = '0.1.0';
 const CACHE = `mimuseo-${VERSION}`;
+// Las imágenes de las obras no cambian entre versiones: van en su propia caché, que no se borra.
+const CACHE_IMAGENES = 'imagenes-mimuseo';
+const ORIGEN_IMAGENES = 'https://upload.wikimedia.org';
 
 const ARCHIVOS = [
   './',
@@ -17,7 +20,15 @@ const ARCHIVOS = [
   'js/estado.js',
   'js/numeros.js',
   'js/i18n.js',
+  'js/juego.js',
+  'js/exportar.js',
+  'js/ui/interfaz.js',
+  'js/ui/vistas.js',
+  'js/ui/util.js',
   'i18n/es.json',
+  'data/obras.json',
+  'data/salas.json',
+  'data/equilibrio.json',
   'icons/icono-192.png',
   'icons/icono-512.png',
   'icons/icono-maskable-192.png',
@@ -66,6 +77,16 @@ async function cacheYActualiza(peticion) {
   return guardada ?? deRed;
 }
 
+// Imágenes de Commons: primero la caché; si no está, se descarga y se guarda.
+async function imagen(peticion) {
+  const cache = await caches.open(CACHE_IMAGENES);
+  const guardada = await cache.match(peticion);
+  if (guardada) return guardada;
+  const respuesta = await fetch(peticion);
+  if (respuesta.ok || respuesta.type === 'opaque') cache.put(peticion, respuesta.clone());
+  return respuesta;
+}
+
 // App: primero la caché; si no está, la red.
 async function primeroCache(peticion) {
   const guardada = await caches.match(peticion, { ignoreSearch: true });
@@ -76,7 +97,11 @@ self.addEventListener('fetch', (evento) => {
   const { request } = evento;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return; // Apps Script, imágenes externas…
+  if (url.origin === ORIGEN_IMAGENES) {
+    evento.respondWith(imagen(request));
+    return;
+  }
+  if (url.origin !== self.location.origin) return; // Apps Script y demás: siempre a la red
 
   if (request.mode === 'navigate') {
     evento.respondWith(

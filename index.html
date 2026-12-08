@@ -17,33 +17,32 @@
   <script type="module" src="js/main.js"></script>
 </head>
 <body>
-  <main id="app" class="app">
-    <header class="cabecera">
-      <h1 data-i18n="app.nombre">Mi Museo</h1>
-      <span id="estado-red" class="red" aria-live="polite"></span>
-    </header>
-
-    <section class="marcador" aria-labelledby="titulo-entradas">
-      <p id="titulo-entradas" class="etiqueta" data-i18n="marcador.entradas">Entradas</p>
-      <p id="entradas" class="cifra">0</p>
-      <p id="ritmo" class="ritmo"></p>
-    </section>
-
-    <div class="acciones">
-      <button id="btn-vender" class="boton" type="button" data-i18n="accion.vender">Vender entrada</button>
-      <div id="depuracion" class="depuracion" hidden>
-        <button class="boton boton-secundario" type="button" data-multiplicar="1000">×1.000</button>
-        <button class="boton boton-secundario" type="button" data-reiniciar>Reiniciar</button>
-      </div>
+  <header class="barra">
+    <div class="barra-fila">
+      <p id="nombre-museo" class="barra-nombre">Mi Museo</p>
+      <span id="estado-red" class="red" hidden></span>
     </div>
+    <p class="barra-entradas"><span id="entradas">0</span> <span class="barra-unidad" data-i18n="cabecera.entradas">entradas</span></p>
+    <p id="ritmos" class="barra-ritmos"></p>
+  </header>
 
-    <p id="mensaje" class="mensaje" role="status" hidden></p>
+  <main id="vista" class="vista" aria-live="off"></main>
 
-    <footer class="pie">
-      <span id="version"></span>
-      <span id="guardado"></span>
-    </footer>
-  </main>
+  <nav class="pestanas" aria-label="Secciones">
+    <button type="button" data-pestana="museo" aria-current="page"><span aria-hidden="true">🏛</span><span data-i18n="pestana.museo">Museo</span></button>
+    <button type="button" data-pestana="coleccion"><span aria-hidden="true">🖼</span><span data-i18n="pestana.coleccion">Colección</span></button>
+    <button type="button" data-pestana="mejoras"><span aria-hidden="true">⭐</span><span data-i18n="pestana.mejoras">Mejoras</span></button>
+    <button type="button" data-pestana="ajustes"><span aria-hidden="true">⚙</span><span data-i18n="pestana.ajustes">Ajustes</span></button>
+  </nav>
+
+  <dialog id="hoja" class="hoja">
+    <div class="hoja-barra">
+      <button class="hoja-cerrar" type="button" data-accion="cerrar-hoja" aria-label="Cerrar">×</button>
+    </div>
+    <div id="hoja-cuerpo" class="hoja-cuerpo"></div>
+  </dialog>
+
+  <p id="mensaje" class="mensaje" role="status" popover="manual" hidden></p>
 
   <div id="aviso-actualizacion" class="aviso" role="alert" hidden>
     <span data-i18n="actualizacion.disponible">Hay una versión nueva del juego.</span>

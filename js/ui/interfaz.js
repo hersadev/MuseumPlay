@@ -1,0 +1,293 @@
+// Controlador de la interfaz: pestañas, hojas, clics y el bucle de tiempo.
+
+import { Gran } from '../numeros.js';
+import * as J from '../juego.js';
+import { t } from '../i18n.js';
+import { exportarPartida, importarPartida } from '../exportar.js';
+import { $, $$, mostrarFlotante, ocultarFlotante } from './util.js';
+import * as V from './vistas.js';
+
+const AUSENCIA_MINIMA_PARA_AVISAR = 60; // segundos
+const MOTIVOS = {
+  sin_entradas: 'error.sinEntradas',
+  sala_llena: 'error.salaLlena',
+  sala_cerrada: 'error.salaCerrada',
+  nombre_vacio: 'error.nombreVacio',
+};
+
+/**
+ * @param {object} opciones
+ * @param {ReturnType<typeof J.crearContenido>} opciones.contenido
+ * @param {() => object} opciones.partida       devuelve la partida actual
+ * @param {(p: object) => void} opciones.reemplazar  cambia la partida (importar, borrar)
+ * @param {() => void} opciones.guardar
+ * @param {() => object} opciones.nueva         crea una partida nueva
+ */
+export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nueva }) {
+  const ui = { pestana: 'museo', filtro: '', version: '', hoja: null };
+  const vista = $('#vista');
+  const hoja = $('#hoja');
+  const cuerpoHoja = $('#hoja-cuerpo');
+
+  // ── Pintado ──────────────────────────────────────────────────────
+
+  function pintarCabecera() {
+    const cab = V.cabecera(c, partida());
+    $('#nombre-museo').textContent = cab.nombre;
+    $('#entradas').textContent = cab.entradas;
+    $('#ritmos').textContent = cab.ritmos;
+  }
+
+  function pintarVista() {
+    const p = partida();
+    const scroll = window.scrollY;
+    if (ui.pestana === 'museo') vista.innerHTML = V.vistaMuseo(c, p);
+    else if (ui.pestana === 'coleccion') vista.innerHTML = V.vistaColeccion(c, p, ui.filtro);
+    else if (ui.pestana === 'mejoras') vista.innerHTML = V.vistaMejoras(c, p);
+    else vista.innerHTML = V.vistaAjustes(p, ui.version);
+    window.scrollTo(0, scroll);
+    for (const b of $$('[data-pestana]')) b.setAttribute('aria-current', b.dataset.pestana === ui.pestana ? 'page' : 'false');
+    actualizarBotones();
+  }
+
+  function pintarHoja() {
+    if (!ui.hoja) return;
+    const p = partida();
+    const { tipo, id, sala } = ui.hoja;
+    if (tipo === 'obra') cuerpoHoja.innerHTML = V.hojaObra(c, p, id);
+    else if (tipo === 'elegir') cuerpoHoja.innerHTML = V.hojaElegirObra(c, p, sala);
+    else if (tipo === 'pintar') cuerpoHoja.innerHTML = V.hojaPintar(c, p, sala);
+    actualizarBotones();
+  }
+
+  function pintarTodo() {
+    pintarCabecera();
+    pintarVista();
+    pintarHoja();
+  }
+
+  /** Activa o desactiva los botones con precio según las entradas que hay. */
+  function actualizarBotones() {
+    const entradas = partida().entradas;
+    for (const b of $$('[data-coste-m]')) {
+      b.disabled = entradas.menorQue(new Gran(Number(b.dataset.costeM), Number(b.dataset.costeE)));
+    }
+  }
+
+  // ── Hojas ────────────────────────────────────────────────────────
+
+  function abrirHoja(estado, html) {
+    ui.hoja = estado;
+    hoja.classList.toggle('sin-cerrar', estado.tipo === 'bienvenida');
+    if (html) cuerpoHoja.innerHTML = html;
+    else pintarHoja();
+    if (!hoja.open) hoja.showModal();
+    hoja.scrollTop = 0;
+  }
+
+  function cerrarHoja() {
+    ui.hoja = null;
+    if (hoja.open) hoja.close();
+  }
+
+  hoja.addEventListener('close', () => { ui.hoja = null; });
+  // Tocar fuera del contenido (en el fondo oscuro) cierra la hoja, salvo la de bienvenida.
+  hoja.addEventListener('click', (e) => {
+    if (e.target === hoja && ui.hoja?.tipo !== 'bienvenida') cerrarHoja();
+  });
+  hoja.addEventListener('cancel', (e) => {
+    if (ui.hoja?.tipo === 'bienvenida') e.preventDefault();
+  });
+
+  // ── Avisos ───────────────────────────────────────────────────────
+
+  let temporizadorAviso;
+  function avisar(texto) {
+    const el = $('#mensaje');
+    mostrarFlotante(el, texto);
+    clearTimeout(temporizadorAviso);
+    temporizadorAviso = setTimeout(() => ocultarFlotante(el), 2500);
+  }
+
+  function resultado(r, exito) {
+    if (r.ok) {
+      guardar();
+      pintarTodo();
+      if (exito) avisar(exito);
+    } else {
+      avisar(t(MOTIVOS[r.motivo] ?? 'error.generico'));
+    }
+    return r.ok;
+  }
+
+  // ── Acciones ─────────────────────────────────────────────────────
+
+  const acciones = {
+    taquilla: () => {
+      J.venderEntrada(c, partida());
+      pintarCabecera();
+      actualizarBotones();
+    },
+    'ver-obra': ({ id }) => abrirHoja({ tipo: 'obra', id }),
+    'elegir-obra': ({ sala }) => abrirHoja({ tipo: 'elegir', sala }),
+    'pintar-sala': ({ sala }) => abrirHoja({ tipo: 'pintar', sala }),
+    'cerrar-hoja': cerrarHoja,
+    adquirir: ({ id }) => {
+      const r = J.adquirir(c, partida(), id);
+      if (r.ok) {
+        resultado(r, r.sala
+          ? t('aviso.adquiridaEnSala', { sala: c.salas.get(r.sala).corto })
+          : t('aviso.adquiridaAlmacen'));
+      } else resultado(r);
+    },
+    'mejorar-obra': ({ id }) => resultado(J.mejorarObra(c, partida(), id)),
+    exponer: ({ id, sala }) => resultado(J.exponer(partida(), id, sala)),
+    colgar: ({ id }) => {
+      const sala = ui.hoja?.sala;
+      if (resultado(J.exponer(partida(), id, sala)) && J.huecosLibres(partida(), sala) <= 0) cerrarHoja();
+    },
+    retirar: ({ id }) => resultado(J.retirar(partida(), id)),
+    'abrir-sala': ({ sala }) => resultado(J.abrirSala(c, partida(), sala), t('aviso.salaAbierta', { sala: c.salas.get(sala).nombre })),
+    'ampliar-sala': ({ sala }) => resultado(J.ampliarSala(c, partida(), sala)),
+    'mover-sala': ({ sala, delta }) => resultado(J.moverSala(partida(), sala, Number(delta))),
+    color: ({ sala, color }) => {
+      if (resultado(J.pintarSala(c, partida(), sala, color || null))) cerrarHoja();
+    },
+    mejorar: ({ tipo }) => resultado(J.comprarMejora(c, partida(), tipo)),
+    filtrar: ({ sala }) => {
+      ui.filtro = sala;
+      pintarVista();
+    },
+    'ir-coleccion': ({ sala }) => {
+      cerrarHoja();
+      ui.filtro = sala;
+      cambiarPestana('coleccion');
+    },
+    exportar: async () => {
+      const area = $('#texto-exportado');
+      area.value = await exportarPartida(partida());
+      area.hidden = false;
+      area.select();
+      try {
+        await navigator.clipboard.writeText(area.value);
+        avisar(t('aviso.copiado'));
+      } catch {
+        avisar(t('aviso.seleccionado'));
+      }
+    },
+    'borrar-partida': () => {
+      if (!confirm(t('ajustes.borrarConfirmar'))) return;
+      reemplazar(nueva());
+      guardar();
+      cambiarPestana('museo');
+      bienvenida();
+    },
+  };
+
+  document.addEventListener('click', (e) => {
+    const pestana = e.target.closest('[data-pestana]');
+    if (pestana) {
+      cambiarPestana(pestana.dataset.pestana);
+      return;
+    }
+    const el = e.target.closest('[data-accion]');
+    if (!el || el.disabled) return;
+    acciones[el.dataset.accion]?.(el.dataset);
+  });
+
+  document.addEventListener('submit', async (e) => {
+    const form = e.target.closest('[data-formulario]');
+    if (!form) return;
+    e.preventDefault();
+    const datos = Object.fromEntries(new FormData(form));
+    if (form.dataset.formulario === 'renombrar') {
+      resultado(J.renombrarMuseo(partida(), datos.nombre), t('aviso.renombrado'));
+    } else if (form.dataset.formulario === 'importar') {
+      try {
+        const importada = await importarPartida(datos.texto);
+        if (!confirm(t('ajustes.importarConfirmar'))) return;
+        reemplazar(importada);
+        guardar();
+        pintarTodo();
+        avisar(t('aviso.importado'));
+      } catch (error) {
+        avisar(t(error.codigo === 'version_futura' ? 'guardado.versionFutura' : 'error.importar'));
+      }
+    } else if (form.dataset.formulario === 'empezar') {
+      const p = partida();
+      J.renombrarMuseo(p, datos.nombre);
+      J.abrirSala(c, p, datos.sala);
+      guardar();
+      cerrarHoja();
+      pintarTodo();
+      avisar(t('aviso.bienvenida'));
+    }
+  });
+
+  function cambiarPestana(nombre) {
+    ui.pestana = nombre;
+    pintarVista();
+    window.scrollTo(0, 0);
+  }
+
+  // ── Arranque y ausencias ─────────────────────────────────────────
+
+  function bienvenida() {
+    abrirHoja({ tipo: 'bienvenida' }, V.hojaBienvenida(c));
+  }
+
+  /** Cobra el tiempo fuera (con tope) y lo cuenta si ha sido largo. */
+  function cobrarAusencia(ahora = Date.now()) {
+    const p = partida();
+    const { contados, reales } = J.segundosAusente(c, p, ahora);
+    const ganado = J.avanzar(c, p, contados);
+    p.ultimoTick = new Date(ahora).toISOString();
+    if (reales >= AUSENCIA_MINIMA_PARA_AVISAR && ganado.entradas.mayorQue(0) && !ui.hoja) {
+      abrirHoja({ tipo: 'ausencia' }, V.hojaAusencia({
+        segundos: duracionLegible(reales),
+        tope: reales > contados ? c.eq.ausenciaMaximaHoras : 0,
+        visitantes: ganado.visitantes,
+        entradas: ganado.entradas,
+      }));
+    }
+    guardar();
+  }
+
+  const duracionLegible = (s) => {
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    return h ? t('tiempo.horas', { h, m }) : t('tiempo.minutos', { m: Math.max(1, m) });
+  };
+
+  // El bucle avanza por tiempo real. Si la pestaña se congela (móvil en segundo plano),
+  // el salto se trata como una ausencia, con su tope.
+  let ultimo = Date.now();
+  function bucle() {
+    const ahora = Date.now();
+    const segundos = (ahora - ultimo) / 1000;
+    ultimo = ahora;
+    if (segundos > 5) cobrarAusencia(ahora);
+    else {
+      J.avanzar(c, partida(), segundos);
+      partida().ultimoTick = new Date(ahora).toISOString();
+    }
+    pintarCabecera();
+    requestAnimationFrame(bucle);
+  }
+
+  return {
+    iniciar() {
+      cobrarAusencia();
+      pintarTodo();
+      if (!partida().salas.length) bienvenida();
+      ultimo = Date.now();
+      requestAnimationFrame(bucle);
+      setInterval(actualizarBotones, 500);
+    },
+    ponerVersion(version) {
+      ui.version = version;
+      if (ui.pestana === 'ajustes') pintarVista();
+    },
+    avisar,
+  };
+}
