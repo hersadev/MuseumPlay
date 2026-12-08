@@ -109,9 +109,34 @@ El museo vive en la hora real del dispositivo.
 - **Quejas por el horario:** es un factor más de la valoración (peso 0,1). Cuenta sobre todo abrir el fin de semana y, en menor medida, abrir de media al menos 8 h cada día que abre. Si cierras el sábado o el domingo llegan quejas al buzón («Vine el sábado y estaba cerrado»).
 - **Ausencias:** se cobran solo las horas en que el museo estuvo abierto, con la afluencia de cada hora. El tope pasa de 8 h a las últimas 24 h de reloj, es decir, un día completo de apertura.
 - **Afluencia según la hora:** poca gente a primera hora y de noche, un pico a mediodía y más por la tarde (17–19 h). Según el día, hay menos los lunes y entre semana y más el fin de semana (sábado ×1,4). Con el horario inicial, la hora media abierta ronda la afluencia 1, así que el equilibrio apenas cambia (unos 4.200 visitantes/h en una hora normal el día 30).
-- **Quién viene:** entre semana por la mañana, grupos escolares (salvo en julio y agosto); por la tarde, sobre todo adultos; el fin de semana, familias y turistas.
+- **Quién viene:** entre semana por la mañana, grupos escolares (salvo en vacaciones, festivos y puentes, cuando los niños vienen con su familia); por la tarde, sobre todo adultos; el fin de semana y los festivos, familias y turistas.
 - **En la escena:** más gente en hora punta; grupos escolares con su profesora y gorras iguales, familias con niños, turistas con mochila y sombrero; y por las ventanas (óculo del vestíbulo y lucernarios de las salas) se ve el día, el atardecer o la noche estrellada según la hora y el mes.
 - **En las estadísticas y en Mejoras:** estado (abierto hasta / abre a), afluencia actual, público, horas a la semana, coste del personal y una tira con la afluencia del día hora a hora.
+
+### Calendario y temporadas
+
+El museo sigue el calendario real de España (`js/calendario.js`):
+
+- **Festivos nacionales:** Año Nuevo, Reyes, Viernes Santo (se calcula cada año a partir de la Pascua), 1 de mayo, la Asunción, 12 de octubre, Todos los Santos, la Constitución, la Inmaculada y Navidad. Viene gente como un domingo (afluencia ×1,3 en lugar de la del día de la semana) y **abren con el horario del domingo**: si el domingo cierras, el festivo también, y un lunes festivo abre aunque los lunes cierres.
+- **Puentes:** un día laborable entre un festivo y el fin de semana (el lunes antes de un festivo en martes, el viernes tras uno en jueves). Viene gente casi como un fin de semana (×1,2).
+- **Temporadas:** en verano (julio y agosto) ×1,2 y más turistas; en Navidad (22 de diciembre a 6 de enero) ×1,15 y más familias; en Semana Santa (de Domingo de Ramos a Lunes de Pascua) ×1,3 y más turistas. En las tres no hay grupos escolares.
+- **Día Internacional de los Museos (18 de mayo):** el doble de visitantes.
+- **Otras fechas señaladas** sin efecto en la afluencia, pero con evento del dinamizador: Carnaval, San Valentín, Día del Libro y Todos los Santos.
+- **En Mejoras:** un bloque de calendario dice cómo es hoy (y cuánta gente viene respecto a un día normal) y cuáles son las próximas fechas y qué traen. Las estadísticas también lo muestran.
+- **En la escena:** guirnalda y árbol de Navidad en el vestíbulo, y banderines el Día de los Museos.
+- Los números están en `data/equilibrio.json` (`calendario`). Con la simulación, el equilibrio fuera de fechas especiales queda igual (unos 3.800 visitantes/h el día 30 empezando en febrero), y empezando en diciembre, con el puente y la Navidad, sube a unos 5.000.
+
+### Trabajos con el museo cerrado
+
+Algunas cosas solo se pueden hacer con el museo cerrado. Así el horario es una decisión: cuantas más horas abre, menos tiempo queda para las obras.
+
+- **Qué se encarga:** descolgar una obra y llevarla al almacén (1 h), trasladar una obra colgada a otra sala (1 h), pintar una sala (4 h) y ampliarla con un hueco más (8 h, y se paga al encargarla). Las horas están en `data/equilibrio.json` (`trabajos`).
+- **Qué sigue siendo inmediato:** colgar en un hueco libre una obra del almacén o recién comprada, cambiar el orden del recorrido y comprar mejoras.
+- **Cuándo se hacen:** se encargan a cualquier hora y los operarios trabajan solo con el museo cerrado (de noche, el día de descanso o en un cierre por obras). Todos los encargos avanzan a la vez. Cada encargo dice cuándo terminará según el horario; si el museo no cierra nunca, no hay cuándo.
+- **Mientras tanto:** la obra sigue en su sitio y la sala de su color; un traslado aparta el hueco de destino para que nadie lo ocupe. Un encargo se puede anular (la ampliación devuelve lo que costó), y repetir el mismo encargo no pierde lo avanzado.
+- **Cerrar por obras:** si los trabajos acabarían antes cerrando ya que esperando a la hora de cierre, se puede cerrar el museo hasta que terminen. No entra nadie, pero tampoco se paga personal. Se puede reabrir antes.
+- **En la escena:** de día, un cono en cada sala con trabajos pendientes; con el museo cerrado, operarios con casco y su foco, una escalera junto a la obra que se mueve, un andamio en la sala que se amplía y la pintura nueva cubriendo la pared según avanza.
+- **Al volver:** la hoja de ausencia dice qué trabajos han terminado los operarios.
 
 ### Lo que opinan los visitantes
 
@@ -134,6 +159,7 @@ El jugador decide:
 - **Aceptar o no:** decir «ahora no» no cuesta nada; la propuesta espera 24 h y luego se va.
 - **La acogida es una apuesta:** el dinamizador da su opinión («lo veo clarísimo», «es arriesgado»), pero no es segura. Mientras dura, el evento suma o resta visitantes según cómo lo reciba el público. Se sabe al cabo de una hora, aunque antes ya lo delatan los bocadillos y el libro de visitas.
 - **Cancelar a medias:** si no cuaja, se puede quitar. El efecto termina en el acto, pero cuesta 3 puntos de prestigio.
+- **Eventos con fecha:** algunos solo se proponen en su fecha, una vez al año: belén y villancicos en Navidad, música sacra en Semana Santa, la noche de los museos para el 18 de mayo, cine de verano, carnaval de época, amores pintados por San Valentín, lecturas por el Día del Libro y el Tenorio por Todos los Santos. Llevan `fecha` (y, si se proponen unos días antes, `antelacion`) en `data/eventos.json`. Cuando llega la fecha, el dinamizador vuelve enseguida para no dejarla pasar, y la propuesta lo avisa («Solo en Navidad»). Si se rechaza o caduca, no se repite hasta el año siguiente. Fuera de su fecha nunca salen en el sorteo.
 - **Al terminar:** si ha gustado, da de 1 a 5 puntos de prestigio; si no ha cuajado, quita 1.
 
 **Prestigio:** cada punto suma un 1 % de visitantes (y si es negativo, los resta, hasta un −20 %). Más adelante decidirá también la mezcla de visitantes de otros países.
@@ -143,7 +169,7 @@ El jugador decide:
 - Cada visitante tiene un **país de origen**. La mezcla depende del prestigio del museo y de la sede actual.
 - **Audioguías por idioma:** cada idioma que añades atrae más visitantes de los países que lo hablan.
 - **Colección de países:** un logro por cada país del que has recibido visitantes, con un mapa que se va coloreando.
-- **Temporadas turísticas:** más visitantes extranjeros en verano y en Semana Santa, ligado al calendario real.
+- **Temporadas turísticas:** más visitantes extranjeros en verano y en Semana Santa, ligado al calendario real. El calendario ya existe (ver «Calendario y temporadas»): falta repartir esos turistas por país.
 
 ### Reglas para el catálogo
 
@@ -202,6 +228,9 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 - [x] Horario distinto para cada día de la semana (abrir o cerrar, y hora de apertura y de cierre de cada día), con un botón para copiar el de un día a los demás
 - [x] Afluencia según la hora y el día (poca a primera hora, más por la tarde y el fin de semana), con escolares entre semana por la mañana y familias y turistas el fin de semana; la escena lo refleja con más gente en hora punta, grupos y luz de día o de noche en las ventanas
 - [x] Interfaz rediseñada (galería moderna): cabecera y escena en penumbra, iconos SVG propios en lugar de emojis, barra de pestañas flotante, tarjetas con sombras suaves, botones con ficha de precio dorada, colección en cuadrícula de cartas con cada obra enmarcada, barras de progreso propias, cifras clave en tarjetas y reseñas con avatar
+- [x] Calendario real: festivos nacionales (con el horario del domingo), puentes, verano, Navidad, Semana Santa y el Día Internacional de los Museos, con su efecto en la afluencia y en el público, un bloque de calendario en Mejoras y adornos en la escena
+- [x] Eventos del dinamizador con fecha, que solo se proponen en ella y una vez al año (8 en `data/eventos.json`)
+- [x] Trabajos con el museo cerrado: descolgar, trasladar, pintar y ampliar se encargan y los operarios los hacen en las horas de cierre, con previsión de cuándo acaban, cierre por obras y operarios en la escena
 - [ ] Una semana jugando a diario sin perder la partida (condición para cerrar la fase)
 
 **Fase 2 · Jugadores y sincronización**
@@ -283,7 +312,7 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 
 ```json
 {
-  "v": 3,
+  "v": 4,
   "creada": "2026-12-08T15:00:00Z",
   "ultimoTick": "2026-12-08T15:40:00Z",
   "entradas": { "m": 1.25, "e": 6 },
@@ -300,6 +329,11 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
     ]
   },
   "inauguracion": "2026-12-09T15:00:00Z",
+  "cierre": null,
+  "trabajos": [
+    { "id": "obra:las-meninas", "tipo": "mover", "obra": "las-meninas", "sala": "renacimiento", "destino": "siglo-de-oro", "horas": 0.4, "total": 1 },
+    { "id": "pintar:antiguedad", "tipo": "pintar", "sala": "antiguedad", "color": "#2c4a6b", "horas": 4, "total": 4 }
+  ],
   "salas": [
     { "id": "siglo-de-oro", "huecos": 4, "color": null },
     { "id": "antiguedad", "huecos": 3, "color": "#2c4a6b" }
@@ -320,7 +354,8 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
     "proximaVisita": null,
     "propuesta": null,
     "actual": { "tipo": "evento", "id": "taller-infantil", "inicio": "2026-12-08T15:00:00Z", "fin": "2026-12-12T15:00:00Z", "acogida": 0.42, "amplitud": 0.25 },
-    "historial": [{ "tipo": "prestamo", "id": "prestamo", "obra": "las-meninas", "resultado": "exito", "prestigio": 4, "fin": "2026-12-05T10:00:00Z" }]
+    "historial": [{ "tipo": "prestamo", "id": "prestamo", "obra": "las-meninas", "resultado": "exito", "prestigio": 4, "fin": "2026-12-05T10:00:00Z" }],
+    "fechadas": ["tenorio:2026"]
   },
   "racha": { "dias": 12, "ultimoDia": "2026-12-08" },
   "logros": ["primer-dia"]
@@ -329,6 +364,7 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 
 - `horario.dias`: el horario de cada día de la semana, numerados como en JavaScript (0 = domingo, 1 = lunes… 6 = sábado). Cada día es `{ abre, cierra }` (horas de 0 a 24) o `null` si cierra. La versión 2 añadió un horario igual para todos los días; la 3 lo pasa a uno por día, y las partidas antiguas se migran solas.
 - `inauguracion`: cuándo termina la jornada de inauguración (`null` en las partidas anteriores a ella).
+- `trabajos`: encargos que se hacen con el museo cerrado. `horas` son las que faltan y `total` las que necesita; un traslado (`mover`) aparta un hueco en `destino`. `cierre` es `{ desde, hasta }` mientras el museo está cerrado por obras. La versión 4 añadió los trabajos, el cierre y `programacion.fechadas` (eventos con fecha ya propuestos, por año).
 - `salas` son las salas abiertas, en el orden del recorrido que elige el jugador.
 - `programacion.actual.acogida` (de −1 a 1) se decide al aceptar la propuesta y no se muestra hasta pasada una hora.
 - En `obras`, `sala: null` significa que la obra está en el almacén y no atrae visitantes.
@@ -355,6 +391,9 @@ MuseumPlay/
 │   ├── opiniones.js     # reseñas del libro de visitas y hojas de sugerencias
 │   ├── dinamizador.js   # propuestas, eventos, préstamos y prestigio
 │   ├── horario.js       # horario de apertura, afluencia por hora y día, público y luz
+│   ├── calendario.js    # festivos, puentes, temporadas y fechas señaladas
+│   ├── trabajos.js      # encargos con el museo cerrado y cierre por obras
+│   ├── tiempo.js        # paso del tiempo: visitantes, trabajos y dinamizador
 │   ├── i18n.js          # textos de la interfaz
 │   ├── sync.js          # login, load y save contra Apps Script (fase 2)
 │   └── ui/              # pantallas: interfaz.js (controlador), vistas.js (plantillas), iconos.js (SVG)
