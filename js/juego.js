@@ -1,5 +1,6 @@
 // Reglas del juego. Funciones puras sobre (contenido, partida): no tocan el DOM ni el almacenamiento.
-// Los números de la economía viven en data/equilibrio.json.
+// Los números de la economía viven en data/equilibrio.json. Los ritmos van por hora: un museo
+// pequeño recibe unas pocas personas a la hora, no miles por segundo.
 //
 // Las acciones modifican la partida y devuelven { ok: true } o { ok: false, motivo }.
 
@@ -44,7 +45,7 @@ export function huecosLibres(p, salaId) {
   return sala ? sala.huecos - obrasEnSala(p, salaId).length : 0;
 }
 
-/** Visitantes por segundo que atrae una obra si estuviera en salaId (null = almacén). */
+/** Visitantes por hora que atrae una obra si estuviera en salaId (null = almacén). */
 export function atractivoEn(c, p, id, salaId) {
   const def = c.obras.get(id);
   const estado = p.obras[id];
@@ -63,14 +64,79 @@ export function multiplicadorVisitantes(c, p) {
   return (1 + guias.efecto * p.mejoras.guias) * (1 + audioguias.efecto * p.mejoras.audioguias.length);
 }
 
-/** Visitantes por segundo antes de mejoras, sumando las obras expuestas. */
+/** Visitantes por hora antes de mejoras, sumando las obras expuestas. */
 export function atractivoTotal(c, p) {
   let total = 0;
   for (const id of Object.keys(p.obras)) total += atractivoObra(c, p, id);
   return total;
 }
 
-export const visitantesPorSegundo = (c, p) => atractivoTotal(c, p) * multiplicadorVisitantes(c, p);
+/** Visitantes por hora sin contar la valoración (sirve para saber qué servicios espera el público). */
+export const visitantesBase = (c, p) => atractivoTotal(c, p) * multiplicadorVisitantes(c, p);
+
+export const visitantesPorHora = (c, p) => visitantesBase(c, p) * multiplicadorValoracion(c, p);
+
+// ── Valoración de los visitantes ──────────────────────────────────────
+
+/** Nivel de cada servicio: las audioguías cuentan por idiomas. */
+export const nivelServicio = (p, tipo) => (tipo === 'audioguias' ? p.mejoras.audioguias.length : p.mejoras[tipo]);
+
+/**
+ * Nivel que el público espera de un servicio: nada hasta cierto número de visitantes por hora,
+ * y a partir de ahí más niveles por cada ×10 de visitantes.
+ */
+export function nivelEsperado(c, tipo, visitantes) {
+  const { desde, porDecada } = c.eq.valoracion.servicios[tipo];
+  if (visitantes < desde) return 0;
+  return 1 + Math.floor(porDecada * Math.log10(visitantes / desde));
+}
+
+/**
+ * Cada factor de 0 (fatal) a 1 (perfecto):
+ *   ocupacion      huecos llenos / huecos totales
+ *   ambientacion   obras expuestas en la sala de su época
+ *   servicios      media de nivel / nivel esperado de cada servicio
+ *   variedad       épocas distintas expuestas / épocas que existen
+ *   obrasMaestras  épicas y legendarias expuestas (las legendarias cuentan triple) por sala abierta
+ */
+export function factoresValoracion(c, p) {
+  const expuestas = Object.keys(p.obras).filter((id) => p.obras[id].sala);
+  const huecos = p.salas.reduce((suma, s) => suma + s.huecos, 0);
+  const defs = expuestas.map((id) => c.obras.get(id)).filter(Boolean);
+  const base = visitantesBase(c, p);
+  const servicios = Object.keys(c.eq.valoracion.servicios).map((tipo) => {
+    const esperado = nivelEsperado(c, tipo, base);
+    return esperado ? Math.min(1, nivelServicio(p, tipo) / esperado) : 1;
+  });
+  const maestras = defs.filter((d) => d.rareza === 'epica').length + 3 * defs.filter((d) => d.rareza === 'legendaria').length;
+  return {
+    ocupacion: huecos ? expuestas.length / huecos : 0,
+    ambientacion: defs.length ? defs.filter((d) => p.obras[d.id].sala === d.sala).length / defs.length : 0,
+    servicios: servicios.reduce((a, b) => a + b, 0) / servicios.length,
+    variedad: new Set(defs.map((d) => d.sala)).size / c.listaSalas.length,
+    obrasMaestras: Math.min(1, maestras / Math.max(1, p.salas.length)),
+  };
+}
+
+/** Nota del museo, de 1 a 5 estrellas. */
+export function valoracion(c, p, factores = factoresValoracion(c, p)) {
+  // Sin nada expuesto no hay nada que valorar (aunque «servicios» salga perfecto porque nadie espera nada).
+  if (!Object.values(p.obras).some((o) => o.sala)) return 1;
+  const pesos = c.eq.valoracion.pesos;
+  let suma = 0;
+  let total = 0;
+  for (const [factor, peso] of Object.entries(pesos)) {
+    suma += peso * (factores[factor] ?? 0);
+    total += peso;
+  }
+  return 1 + 4 * (total ? suma / total : 0);
+}
+
+/** De multiplicadorMin con 1 ★ a multiplicadorMax con 5 ★ (1 con 3 ★ si son simétricos). */
+export function multiplicadorValoracion(c, p) {
+  const { multiplicadorMin, multiplicadorMax } = c.eq.valoracion;
+  return multiplicadorMin + ((multiplicadorMax - multiplicadorMin) * (valoracion(c, p) - 1)) / 4;
+}
 
 export function ingresoPorVisitante(c, p) {
   const { cafeteria, tienda } = c.eq.mejoras;
@@ -79,14 +145,14 @@ export function ingresoPorVisitante(c, p) {
   return base * (1 + tienda.efecto * p.mejoras.tienda * expuestas);
 }
 
-export const ingresosPorSegundo = (c, p) => visitantesPorSegundo(c, p) * ingresoPorVisitante(c, p);
+export const ingresosPorHora = (c, p) => visitantesPorHora(c, p) * ingresoPorVisitante(c, p);
 
 // ── Tiempo ────────────────────────────────────────────────────────────
 
 /** Hace avanzar el museo. Devuelve lo ganado. */
 export function avanzar(c, p, segundos) {
   if (!(segundos > 0)) return { visitantes: 0, entradas: Gran.CERO };
-  const visitantes = visitantesPorSegundo(c, p) * segundos;
+  const visitantes = (visitantesPorHora(c, p) * segundos) / 3600;
   const entradas = Gran.de(visitantes * ingresoPorVisitante(c, p));
   p.entradas = p.entradas.mas(entradas);
   p.estadisticas.visitantes += visitantes;
@@ -234,15 +300,6 @@ export function comprarMejora(c, p, tipo) {
 }
 
 // ── Otros ─────────────────────────────────────────────────────────────
-
-/** Un visitante atendido a mano: lo que paga uno cualquiera. */
-export function venderEntrada(c, p) {
-  const ingreso = Gran.de(ingresoPorVisitante(c, p));
-  p.entradas = p.entradas.mas(ingreso);
-  p.estadisticas.visitantes += 1;
-  p.estadisticas.entradasGanadas = p.estadisticas.entradasGanadas.mas(ingreso);
-  return ingreso;
-}
 
 export function renombrarMuseo(p, nombre) {
   const limpio = String(nombre ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);

@@ -4,7 +4,7 @@
 // El navegador detecta que sw.js ha cambiado, instala la versión nueva y la app
 // muestra el aviso «Hay una versión nueva del juego».
 
-const VERSION = '0.1.0-dev.3';
+const VERSION = '0.1.0-dev.4';
 const CACHE = `mimuseo-${VERSION}`;
 // Las imágenes de las obras no cambian entre versiones: van en su propia caché, que no se borra.
 const CACHE_IMAGENES = 'imagenes-mimuseo';
@@ -22,6 +22,7 @@ const ARCHIVOS = [
   'js/numeros.js',
   'js/i18n.js',
   'js/juego.js',
+  'js/opiniones.js',
   'js/exportar.js',
   'js/ui/interfaz.js',
   'js/ui/vistas.js',

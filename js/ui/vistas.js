@@ -2,6 +2,7 @@
 // y los resuelve interfaz.js.
 
 import * as J from '../juego.js';
+import { sugerencias } from '../opiniones.js';
 import { t } from '../i18n.js';
 import { esc, attrsCoste, dinero, ritmo, miniatura, anio } from './util.js';
 
@@ -43,11 +44,21 @@ export function cabecera(c, p) {
     nombre: p.museo.nombre,
     entradas: dinero(p.entradas),
     ritmos: t('cabecera.ritmos', {
-      visitantes: ritmo(J.visitantesPorSegundo(c, p)),
-      entradas: ritmo(J.ingresosPorSegundo(c, p)),
+      visitantes: ritmo(J.visitantesPorHora(c, p)),
+      entradas: ritmo(J.ingresosPorHora(c, p)),
     }),
+    nota: J.valoracion(c, p),
+    sinLeer: p.opiniones.sinLeer,
   };
 }
+
+/** «★★★★☆» redondeando a la estrella más cercana. */
+export function estrellas(nota) {
+  const llenas = Math.max(0, Math.min(5, Math.round(nota)));
+  return '★'.repeat(llenas) + '☆'.repeat(5 - llenas);
+}
+
+export const notaTexto = (nota) => nota.toFixed(1).replace('.', ',');
 
 // ── Museo ─────────────────────────────────────────────────────────────
 
@@ -85,10 +96,6 @@ export function vistaMuseo(c, p) {
   const costeAbrir = J.costeAbrirSala(c, p);
 
   return `
-    <button class="boton boton-taquilla" type="button" data-accion="taquilla">
-      ${esc(t('taquilla.boton', { ingreso: ritmo(J.ingresoPorVisitante(c, p)) }))}
-    </button>
-
     ${p.salas.map((s, i) => tarjetaSala(c, p, s, i)).join('')}
 
     ${almacen.length ? `<section class="bloque">
@@ -254,7 +261,7 @@ export function hojaObra(c, p, id) {
     const destinos = p.salas
       .filter((s) => s.id !== estado.sala && J.huecosLibres(p, s.id) > 0)
       .map((s) => `<button class="boton boton-secundario" type="button" data-accion="exponer" data-id="${esc(id)}" data-sala="${esc(s.id)}">
-        ${esc(c.salas.get(s.id).corto)}${s.id === def.sala ? ' ★' : ''} · +${ritmo(J.atractivoEn(c, p, id, s.id) * J.multiplicadorVisitantes(c, p))}/s
+        ${esc(c.salas.get(s.id).corto)}${s.id === def.sala ? ' ★' : ''} · +${ritmo(J.atractivoEn(c, p, id, s.id) * J.multiplicadorVisitantes(c, p))}/h
       </button>`).join('');
     acciones = `
       <p class="nota">${esc(estado.sala
@@ -284,7 +291,7 @@ export function hojaObra(c, p, id) {
 export function hojaElegirObra(c, p, salaId) {
   const sala = c.salas.get(salaId);
   const mult = J.multiplicadorVisitantes(c, p);
-  const detalle = (id) => `<span class="aporte">+${ritmo(J.atractivoEn(c, p, id, salaId) * mult)}/s</span>`;
+  const detalle = (id) => `<span class="aporte">+${ritmo(J.atractivoEn(c, p, id, salaId) * mult)}/h</span>`;
   const porAporte = (a, b) => J.atractivoEn(c, p, b, salaId) - J.atractivoEn(c, p, a, salaId);
   const almacen = J.obrasEnAlmacen(p).sort(porAporte);
   const otras = Object.keys(p.obras).filter((id) => p.obras[id].sala && p.obras[id].sala !== salaId).sort(porAporte);
@@ -328,12 +335,87 @@ export function hojaBienvenida(c) {
     </form>`;
 }
 
-export function hojaAusencia({ segundos, tope, visitantes, entradas }) {
+export function hojaAusencia({ segundos, tope, visitantes, entradas, resenas = 0 }) {
   return `
     <h2>${esc(t('ausencia.titulo'))}</h2>
     <p>${esc(t('ausencia.tiempo', { tiempo: segundos }))}</p>
     <p class="cifra-ausencia">+${dinero(entradas)} <span>${esc(t('ausencia.entradas'))}</span></p>
     <p>${esc(t('ausencia.visitantes', { n: dinero(visitantes) }))}</p>
+    ${resenas ? `<p>${esc(t('ausencia.resenas', { n: resenas }))}</p>` : ''}
     ${tope ? `<p class="nota">${esc(t('ausencia.tope', { horas: tope }))}</p>` : ''}
     <button class="boton" type="button" data-accion="cerrar-hoja" autofocus>${esc(t('ausencia.cobrar'))}</button>`;
+}
+
+// ── Opiniones de los visitantes ───────────────────────────────────────
+
+/** Datos con los que se rellena el texto de una reseña o sugerencia. */
+function variables(c, datos) {
+  return {
+    obra: datos.obra ? c.obras.get(datos.obra)?.titulo ?? '' : '',
+    sala: datos.sala ? c.salas.get(datos.sala)?.nombre ?? '' : '',
+    epoca: datos.epoca ? c.salas.get(datos.epoca)?.nombre ?? '' : '',
+    servicio: datos.servicio ? t(`servicio.${datos.servicio}`) : '',
+  };
+}
+
+export function textoResena(c, r) {
+  const tono = r.positiva ? 'pos' : 'neg';
+  const clave = r.factor === 'servicios' && !r.positiva
+    ? `resena.servicios.neg.${r.servicio}.${r.variante}`
+    : `resena.${r.factor}.${tono}.${r.variante}`;
+  return t(clave, variables(c, r));
+}
+
+function haceCuanto(fecha, ahora = Date.now()) {
+  const min = Math.max(0, Math.floor((ahora - Date.parse(fecha)) / 60000));
+  if (min < 1) return t('hace.ahora');
+  if (min < 60) return t('hace.minutos', { n: min });
+  const h = Math.floor(min / 60);
+  if (h < 24) return t('hace.horas', { n: h });
+  return t('hace.dias', { n: Math.floor(h / 24) });
+}
+
+export function hojaOpiniones(c, p) {
+  const nota = J.valoracion(c, p);
+  const factores = J.factoresValoracion(c, p);
+  const multiplicador = J.multiplicadorValoracion(c, p);
+  const pct = Math.round((multiplicador - 1) * 100);
+  const hayObras = Object.values(p.obras).some((o) => o.sala);
+
+  const barras = Object.keys(c.eq.valoracion.pesos).map((f) => {
+    const valor = Math.round(factores[f] * 100);
+    return `<li class="factor">
+      <span>${esc(t(`factor.${f}`))}</span>
+      <meter min="0" max="100" low="50" high="75" optimum="100" value="${valor}"></meter>
+      <span class="factor-valor">${valor} %</span>
+    </li>`;
+  }).join('');
+
+  const lista = hayObras ? sugerencias(c, p) : [];
+  const hojas = lista.map((s) => `<li class="sugerencia">
+      <p>${esc(t(s.factor === 'servicios' ? `sugerencia.servicios.${s.servicio}` : `sugerencia.${s.factor}`, variables(c, s)))}</p>
+      <button class="boton boton-secundario" type="button" data-accion="ir" data-destino="${esc(s.accion)}" data-sala="${esc(s.epoca ?? '')}">${esc(t(`sugerencia.ir.${s.accion}`))}</button>
+    </li>`).join('');
+
+  const resenas = p.opiniones.resenas.map((r) => `<li class="resena ${r.positiva ? 'resena-pos' : 'resena-neg'}">
+      <p class="resena-cabecera"><span class="estrellas" aria-label="${esc(t('opiniones.estrellasDe', { n: r.estrellas }))}">${estrellas(r.estrellas)}</span>
+        <span class="nota">${esc(r.autor)} · ${esc(haceCuanto(r.fecha))}</span></p>
+      <p>${esc(textoResena(c, r))}</p>
+    </li>`).join('');
+
+  return `
+    <h2>${esc(t('opiniones.titulo'))}</h2>
+    <p class="nota-grande"><span class="estrellas" aria-hidden="true">${estrellas(nota)}</span> ${esc(notaTexto(nota))}</p>
+    <p class="nota">${esc(hayObras
+      ? t(pct >= 0 ? 'opiniones.efectoMas' : 'opiniones.efectoMenos', { pct: Math.abs(pct) })
+      : t('opiniones.sinObras'))}</p>
+
+    <h3>${esc(t('opiniones.factores'))}</h3>
+    <ul class="factores">${barras}</ul>
+
+    <h3>${esc(t('opiniones.buzon'))}</h3>
+    ${hojas ? `<ul class="sugerencias">${hojas}</ul>` : `<p class="nota">${esc(t(hayObras ? 'opiniones.buzonVacio' : 'opiniones.sinObras'))}</p>`}
+
+    <h3>${esc(t('opiniones.libro'))}</h3>
+    ${resenas ? `<ul class="resenas">${resenas}</ul>` : `<p class="nota">${esc(t('opiniones.libroVacio'))}</p>`}`;
 }

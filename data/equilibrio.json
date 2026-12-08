@@ -1,53 +1,53 @@
 {
-  "entradasIniciales": 20,
+  "entradasIniciales": 40,
   "ausenciaMaximaHoras": 8,
   "precioEntrada": 1,
   "ambientacion": 1.5,
   "rarezas": {
     "comun": {
       "nombre": "Común",
-      "atractivo": 0.1,
+      "atractivo": 3,
       "coste": 10,
-      "crecimiento": 1.5
+      "crecimiento": 1.22
     },
     "rara": {
       "nombre": "Rara",
-      "atractivo": 1,
-      "coste": 2000,
-      "crecimiento": 1.55
+      "atractivo": 8,
+      "coste": 60,
+      "crecimiento": 1.3
     },
     "epica": {
       "nombre": "Épica",
-      "atractivo": 6,
-      "coste": 300000,
-      "crecimiento": 1.6
+      "atractivo": 20,
+      "coste": 800,
+      "crecimiento": 1.45
     },
     "legendaria": {
       "nombre": "Legendaria",
-      "atractivo": 40,
-      "coste": 1000000000,
-      "crecimiento": 1.7
+      "atractivo": 60,
+      "coste": 25000,
+      "crecimiento": 1.6
     }
   },
   "nivelObra": {
     "costeRelativo": 1,
-    "crecimiento": 1.75,
+    "crecimiento": 2.1,
     "cadaHito": 10,
     "multiplicadorHito": 2,
-    "efecto": 0.5
+    "efecto": 0.25
   },
   "salas": {
     "huecosIniciales": 3,
     "huecosMaximos": 8,
     "costesApertura": [
       0,
-      500,
-      100000,
-      20000000,
-      4000000000
+      100,
+      1500,
+      20000,
+      250000
     ],
-    "costeAmpliar": 200,
-    "crecimientoAmpliar": 5
+    "costeAmpliar": 40,
+    "crecimientoAmpliar": 2.2
   },
   "colores": [
     "#8a5a3b",
@@ -61,64 +61,96 @@
   ],
   "mejoras": {
     "guias": {
-      "coste": 500,
-      "crecimiento": 2.5,
-      "efecto": 0.1
+      "coste": 60,
+      "crecimiento": 2.2,
+      "efecto": 0.05
     },
     "cafeteria": {
-      "coste": 1500,
-      "crecimiento": 2.6,
+      "coste": 80,
+      "crecimiento": 2.2,
       "efecto": 0.1
     },
     "tienda": {
-      "coste": 50000,
-      "crecimiento": 3,
+      "coste": 1000,
+      "crecimiento": 2.6,
       "efecto": 0.005
     },
     "audioguias": {
-      "efecto": 0.2,
+      "efecto": 0.1,
       "idiomas": [
         {
           "id": "es",
           "nombre": "español",
-          "coste": 500
+          "coste": 150
         },
         {
           "id": "en",
           "nombre": "inglés",
-          "coste": 20000
+          "coste": 1500
         },
         {
           "id": "fr",
           "nombre": "francés",
-          "coste": 1000000
+          "coste": 10000
         },
         {
           "id": "de",
           "nombre": "alemán",
-          "coste": 50000000
+          "coste": 60000
         },
         {
           "id": "it",
           "nombre": "italiano",
-          "coste": 2000000000
+          "coste": 300000
         },
         {
           "id": "pt",
           "nombre": "portugués",
-          "coste": 80000000000
+          "coste": 1500000
         },
         {
           "id": "ja",
           "nombre": "japonés",
-          "coste": 3000000000000
+          "coste": 8000000
         },
         {
           "id": "zh",
           "nombre": "chino",
-          "coste": 100000000000000
+          "coste": 40000000
         }
       ]
     }
+  },
+  "valoracion": {
+    "multiplicadorMin": 0.7,
+    "multiplicadorMax": 1.3,
+    "pesos": {
+      "ocupacion": 0.25,
+      "ambientacion": 0.15,
+      "servicios": 0.3,
+      "variedad": 0.1,
+      "obrasMaestras": 0.2
+    },
+    "servicios": {
+      "guias": {
+        "desde": 15,
+        "porDecada": 2
+      },
+      "cafeteria": {
+        "desde": 30,
+        "porDecada": 2
+      },
+      "tienda": {
+        "desde": 100,
+        "porDecada": 2
+      },
+      "audioguias": {
+        "desde": 60,
+        "porDecada": 2
+      }
+    },
+    "resenasGuardadas": 30,
+    "resenaCadaVisitantes": 6,
+    "resenasPorAusencia": 5
   }
 }

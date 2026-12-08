@@ -7,6 +7,7 @@ import { exportarPartida, importarPartida } from '../exportar.js';
 import { $, $$, mostrarFlotante, ocultarFlotante } from './util.js';
 import * as V from './vistas.js';
 import { crearEscena } from './escena.js';
+import { recibirOpiniones, marcarLeidas } from '../opiniones.js';
 
 const AUSENCIA_MINIMA_PARA_AVISAR = 60; // segundos
 const MOTIVOS = {
@@ -33,6 +34,7 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
   const escena = crearEscena(contenedorEscena, {
     alTocarObra: (id) => abrirHoja({ tipo: 'obra', id }),
     alTocarHueco: (sala) => abrirHoja({ tipo: 'elegir', sala }),
+    alTocarBuzon: () => abrirOpiniones(),
   });
 
   /** La escena solo se anima cuando se ve: pestaña Museo, app en primer plano y sin hoja abierta. */
@@ -49,6 +51,12 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
     $('#nombre-museo').textContent = cab.nombre;
     $('#entradas').textContent = cab.entradas;
     $('#ritmos').textContent = cab.ritmos;
+    $('#nota-estrellas').textContent = V.estrellas(cab.nota);
+    $('#nota-numero').textContent = V.notaTexto(cab.nota);
+    const quejas = $('#quejas');
+    quejas.hidden = !cab.sinLeer;
+    quejas.textContent = cab.sinLeer > 9 ? '9+' : String(cab.sinLeer);
+    $('#nota-museo').setAttribute('aria-label', t('opiniones.botonCabecera', { nota: V.notaTexto(cab.nota), n: cab.sinLeer }));
   }
 
   function pintarVista() {
@@ -71,6 +79,7 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
     if (tipo === 'obra') cuerpoHoja.innerHTML = V.hojaObra(c, p, id);
     else if (tipo === 'elegir') cuerpoHoja.innerHTML = V.hojaElegirObra(c, p, sala);
     else if (tipo === 'pintar') cuerpoHoja.innerHTML = V.hojaPintar(c, p, sala);
+    else if (tipo === 'opiniones') cuerpoHoja.innerHTML = V.hojaOpiniones(c, p);
     actualizarBotones();
   }
 
@@ -107,6 +116,14 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
     animarEscena();
   }
 
+  /** Abre las opiniones: al leerlas, las quejas dejan de contar como nuevas. */
+  function abrirOpiniones() {
+    abrirHoja({ tipo: 'opiniones' });
+    marcarLeidas(partida());
+    guardar();
+    pintarCabecera();
+  }
+
   hoja.addEventListener('close', () => {
     ui.hoja = null;
     animarEscena();
@@ -129,10 +146,11 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
     temporizadorAviso = setTimeout(() => ocultarFlotante(el), 2500);
   }
 
-  function resultado(r, exito) {
+  function resultado(r, exito, celebrar) {
     if (r.ok) {
       guardar();
       pintarTodo();
+      if (celebrar) escena.celebrar(celebrar);
       if (exito) avisar(exito);
     } else {
       avisar(t(MOTIVOS[r.motivo] ?? 'error.generico'));
@@ -143,10 +161,11 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
   // ── Acciones ─────────────────────────────────────────────────────
 
   const acciones = {
-    taquilla: () => {
-      J.venderEntrada(c, partida());
-      pintarCabecera();
-      actualizarBotones();
+    opiniones: abrirOpiniones,
+    ir: ({ destino, sala }) => {
+      cerrarHoja();
+      if (destino === 'coleccion') ui.filtro = sala ?? '';
+      cambiarPestana(destino);
     },
     'ver-obra': ({ id }) => abrirHoja({ tipo: 'obra', id }),
     'elegir-obra': ({ sala }) => abrirHoja({ tipo: 'elegir', sala }),
@@ -157,17 +176,17 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
       if (r.ok) {
         resultado(r, r.sala
           ? t('aviso.adquiridaEnSala', { sala: c.salas.get(r.sala).corto })
-          : t('aviso.adquiridaAlmacen'));
+          : t('aviso.adquiridaAlmacen'), { obra: id });
       } else resultado(r);
     },
-    'mejorar-obra': ({ id }) => resultado(J.mejorarObra(c, partida(), id)),
-    exponer: ({ id, sala }) => resultado(J.exponer(partida(), id, sala)),
+    'mejorar-obra': ({ id }) => resultado(J.mejorarObra(c, partida(), id), null, { obra: id }),
+    exponer: ({ id, sala }) => resultado(J.exponer(partida(), id, sala), null, { obra: id }),
     colgar: ({ id }) => {
       const sala = ui.hoja?.sala;
-      if (resultado(J.exponer(partida(), id, sala)) && J.huecosLibres(partida(), sala) <= 0) cerrarHoja();
+      if (resultado(J.exponer(partida(), id, sala), null, { obra: id }) && J.huecosLibres(partida(), sala) <= 0) cerrarHoja();
     },
     retirar: ({ id }) => resultado(J.retirar(partida(), id)),
-    'abrir-sala': ({ sala }) => resultado(J.abrirSala(c, partida(), sala), t('aviso.salaAbierta', { sala: c.salas.get(sala).nombre })),
+    'abrir-sala': ({ sala }) => resultado(J.abrirSala(c, partida(), sala), t('aviso.salaAbierta', { sala: c.salas.get(sala).nombre }), { sala }),
     'ampliar-sala': ({ sala }) => resultado(J.ampliarSala(c, partida(), sala)),
     'mover-sala': ({ sala, delta }) => resultado(J.moverSala(partida(), sala, Number(delta))),
     color: ({ sala, color }) => {
@@ -261,6 +280,7 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
     const p = partida();
     const { contados, reales } = J.segundosAusente(c, p, ahora);
     const ganado = J.avanzar(c, p, contados);
+    const resenas = recibirOpiniones(c, p, ganado.visitantes, { maximo: c.eq.valoracion.resenasPorAusencia, repartirEn: contados, ahora: new Date(ahora) });
     p.ultimoTick = new Date(ahora).toISOString();
     if (reales >= AUSENCIA_MINIMA_PARA_AVISAR && ganado.entradas.mayorQue(0) && !ui.hoja) {
       abrirHoja({ tipo: 'ausencia' }, V.hojaAusencia({
@@ -268,6 +288,7 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
         tope: reales > contados ? c.eq.ausenciaMaximaHoras : 0,
         visitantes: ganado.visitantes,
         entradas: ganado.entradas,
+        resenas,
       }));
     }
     guardar();
@@ -288,7 +309,10 @@ export function crearInterfaz({ contenido: c, partida, reemplazar, guardar, nuev
     ultimo = ahora;
     if (segundos > 5) cobrarAusencia(ahora);
     else {
-      J.avanzar(c, partida(), segundos);
+      const { visitantes } = J.avanzar(c, partida(), segundos);
+      if (recibirOpiniones(c, partida(), visitantes, { maximo: 1, ahora: new Date(ahora) }) && ui.hoja?.tipo === 'opiniones') {
+        marcarLeidas(partida());
+      }
       partida().ultimoTick = new Date(ahora).toISOString();
     }
     pintarCabecera();

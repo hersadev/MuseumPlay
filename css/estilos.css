@@ -125,6 +125,39 @@ img {
   color: var(--aviso);
 }
 
+/* Nota del museo: abre las opiniones */
+.nota-museo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2rem;
+  padding: 0.1rem 0.6rem;
+  border: 1px solid rgb(240 201 106 / 0.45);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.15);
+  color: #fff;
+  font: inherit;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.estrellas {
+  color: var(--dorado);
+  letter-spacing: 0.05em;
+}
+
+.quejas {
+  min-width: 1.2rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: #e0245e;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.2rem;
+}
+
 /* ── Vista del museo en pixel art ───────────────────────────────── */
 
 .escena {
@@ -231,12 +264,6 @@ img {
 .precio {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.boton-taquilla {
-  width: 100%;
-  min-height: 3.25rem;
-  background: var(--tinta);
 }
 
 .icono {
@@ -836,4 +863,88 @@ textarea {
   min-height: 2.5rem;
   background: var(--dorado);
   color: var(--tinta);
+}
+
+/* ── Opiniones ──────────────────────────────────────────────────── */
+
+.nota-grande {
+  margin: 0.25rem 0;
+  font-family: var(--fuente-titulo);
+  font-size: 1.6rem;
+}
+
+.nota-grande .estrellas {
+  color: var(--legendaria);
+}
+
+.factores,
+.sugerencias,
+.resenas {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.factor {
+  display: grid;
+  grid-template-columns: 9rem 1fr 3rem;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.factor meter {
+  width: 100%;
+  height: 0.8rem;
+}
+
+.factor-valor {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  color: var(--tinta-suave);
+}
+
+.sugerencia {
+  padding: 0.75rem;
+  border: 1px solid var(--borde);
+  border-left: 4px solid var(--aviso);
+  border-radius: 0.5rem;
+  background: #fff8e6;
+}
+
+.sugerencia p {
+  margin: 0 0 0.5rem;
+}
+
+.resena {
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--papel-claro);
+  border: 1px solid var(--borde);
+}
+
+.resena p {
+  margin: 0.15rem 0;
+}
+
+.resena-neg {
+  border-left: 4px solid var(--peligro);
+}
+
+.resena-pos {
+  border-left: 4px solid var(--exito);
+}
+
+.resena .estrellas {
+  color: var(--legendaria);
+}
+
+.resena-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: baseline;
 }

@@ -129,13 +129,13 @@ test('las mejoras multiplican visitantes e ingresos', () => {
   const p = rica();
   J.abrirSala(c, p, 'antiguedad');
   J.adquirir(c, p, 'a');
-  const v0 = J.visitantesPorSegundo(c, p);
+  const v0 = J.visitantesPorHora(c, p);
   const i0 = J.ingresoPorVisitante(c, p);
   J.comprarMejora(c, p, 'guias');
   J.comprarMejora(c, p, 'audioguias');
   J.comprarMejora(c, p, 'cafeteria');
   J.comprarMejora(c, p, 'tienda');
-  assert.ok(J.visitantesPorSegundo(c, p) > v0);
+  assert.ok(J.visitantesPorHora(c, p) > v0);
   assert.ok(J.ingresoPorVisitante(c, p) > i0);
   assert.deepEqual(p.mejoras.audioguias, ['es']);
   for (let i = 1; i < equilibrio.mejoras.audioguias.idiomas.length; i++) J.comprarMejora(c, p, 'audioguias');
@@ -148,7 +148,7 @@ test('avanzar suma entradas y visitantes', () => {
   J.abrirSala(c, p, 'antiguedad');
   p.obras.a = { nivel: 1, sala: 'antiguedad' };
   const ganado = J.avanzar(c, p, 100);
-  const esperado = J.ingresosPorSegundo(c, p) * 100;
+  const esperado = (J.ingresosPorHora(c, p) * 100) / 3600;
   assert.ok(Math.abs(ganado.entradas.aNumero() - esperado) < 1e-9);
   assert.ok(Math.abs(p.entradas.aNumero() - esperado) < 1e-9);
   assert.ok(p.estadisticas.visitantes > 0);

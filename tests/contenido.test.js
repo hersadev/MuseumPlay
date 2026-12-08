@@ -47,3 +47,21 @@ test('todas las claves de texto usadas en el código existen en es.json', () => 
   const faltan = [...usadas].filter((k) => !(k in textos));
   assert.deepEqual(faltan, []);
 });
+
+test('hay texto para cada reseña, sugerencia y factor de la valoración', async () => {
+  const { VARIANTES } = await import('../js/opiniones.js');
+  const servicios = Object.keys(equilibrio.valoracion.servicios);
+  const claves = ['sugerencia.ir.museo', 'sugerencia.ir.mejoras', 'sugerencia.ir.coleccion'];
+  for (const factor of Object.keys(equilibrio.valoracion.pesos)) {
+    claves.push(`factor.${factor}`);
+    if (factor === 'servicios') for (const s of servicios) claves.push(`sugerencia.servicios.${s}`);
+    else claves.push(`sugerencia.${factor}`);
+    for (let v = 0; v < VARIANTES; v++) {
+      claves.push(`resena.${factor}.pos.${v}`);
+      if (factor === 'servicios') for (const s of servicios) claves.push(`resena.servicios.neg.${s}.${v}`);
+      else claves.push(`resena.${factor}.neg.${v}`);
+    }
+  }
+  for (const s of servicios) claves.push(`servicio.${s}`);
+  assert.deepEqual(claves.filter((k) => !(k in textos)), []);
+});

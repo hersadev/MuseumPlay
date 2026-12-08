@@ -1,11 +1,11 @@
 // Vista del museo en pixel art: vestíbulo y salas en el orden del recorrido, con sus colores,
-// las obras colgadas (pixeladas a partir de su imagen real) y visitantes paseando.
+// las obras colgadas (pixeladas a partir de su imagen real) y visitantes que pasean y opinan.
 //
 // Se dibuja en un lienzo de baja resolución que el CSS amplía sin suavizar (image-rendering: pixelated).
 
 import * as J from '../juego.js';
+import { sugerencias } from '../opiniones.js';
 
-const ESCALA = 3;
 const ALTO = 72;
 const ANCHO_VESTIBULO = 52;
 const ANCHO_SALA = 92;
@@ -16,6 +16,31 @@ const MARCO = { comun: '#7a4e2d', rara: '#9fb3c8', epica: '#a678c8', legendaria:
 const PIELES = ['#f1c9a5', '#e0ac85', '#c68a5e', '#9c6644', '#6f4a33'];
 const ROPA = ['#c0392b', '#2e86de', '#27ae60', '#f39c12', '#8e44ad', '#16a085', '#d35400', '#34495e', '#e84393', '#f5f6fa'];
 const PELO = ['#2d1b12', '#5a3a22', '#a0522d', '#d8b45f', '#888888', '#111111'];
+
+// El buzón de sugerencias del vestíbulo se puede tocar
+const TAQUILLA = { x: 28, w: 20 };
+const BUZON = { x: 21, y: 28, w: 6, h: 9 };
+
+// Iconos de 5×5 para los bocadillos (1 = píxel pintado)
+const ICONOS = {
+  corazon: { color: '#e0245e', filas: ['.1.1.', '11111', '11111', '.111.', '..1..'] },
+  asombro: { color: '#d4a017', filas: ['..1..', '..1..', '..1..', '.....', '..1..'] },
+  cafe: { color: '#6f4a33', filas: ['1111.', '11111', '1111.', '1111.', '.11..'] },
+  tienda: { color: '#b0413e', filas: ['.111.', '.1.1.', '11111', '11111', '11111'] },
+  audio: { color: '#2c4a6b', filas: ['.111.', '1...1', '1...1', '11.11', '11.11'] },
+  duda: { color: '#555555', filas: ['.111.', '1...1', '..11.', '.....', '..1..'] },
+  puntos: { color: '#555555', filas: ['.....', '.....', '1.1.1', '.....', '.....'] },
+  aburrido: { color: '#555555', filas: ['1111.', '..1..', '.1...', '1111.', '.....'] },
+};
+
+// Qué icono pone cara a cada queja
+const ICONO_QUEJA = {
+  ocupacion: 'puntos',
+  ambientacion: 'duda',
+  variedad: 'puntos',
+  obrasMaestras: 'aburrido',
+  servicios: { guias: 'duda', cafeteria: 'cafe', tienda: 'tienda', audioguias: 'audio' },
+};
 
 const azar = (a, b) => a + Math.random() * (b - a);
 const elegir = (lista) => lista[Math.floor(Math.random() * lista.length)];
@@ -51,7 +76,9 @@ function posicionesHuecos(huecos) {
   return posiciones;
 }
 
-export function crearEscena(contenedor, { alTocarObra, alTocarHueco }) {
+const dentro = (zona, x, y) => x >= zona.x - 1 && x <= zona.x + zona.w + 1 && y >= zona.y - 1 && y <= zona.y + zona.h + 1;
+
+export function crearEscena(contenedor, { alTocarObra, alTocarHueco, alTocarBuzon }) {
   const lienzo = document.createElement('canvas');
   lienzo.className = 'escena-lienzo';
   lienzo.setAttribute('role', 'img');
@@ -62,9 +89,13 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco }) {
   let p = null;
   let disposicion = { ancho: ANCHO_VESTIBULO, salas: [], marcos: [] };
   let visitantes = [];
-  const miniaturas = new Map(); // id → canvas pixelado (o null mientras carga)
+  let particulas = [];
+  let quejas = []; // iconos de las quejas actuales, de la peor a la menos mala
+  let animoPositivo = 0.5; // probabilidad de que un visitante esté contento
+  const miniaturas = new Map(); // clave → canvas pixelado (o null mientras carga)
   let activo = false;
   let ultimoFrame = 0;
+  let reloj = 0;
   let pendienteDibujo = true;
 
   // ── Imágenes de las obras, pixeladas ─────────────────────────────
@@ -97,7 +128,12 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco }) {
     return null;
   }
 
-  // ── Disposición ─────────────────────────────────────────────────
+  // ── Tamaño y disposición ────────────────────────────────────────
+
+  /** Escala entera para que la escena ocupe algo más de un tercio de la pantalla. */
+  function escala() {
+    return Math.max(3, Math.min(6, Math.round((window.innerHeight * 0.36) / ALTO)));
+  }
 
   function calcularDisposicion() {
     const salas = [];
@@ -105,35 +141,47 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco }) {
     let x = ANCHO_VESTIBULO;
     for (const sala of p.salas) {
       const ids = J.obrasEnSala(p, sala.id);
-      const posiciones = posicionesHuecos(sala.huecos);
-      posiciones.forEach((pos, i) => {
+      posicionesHuecos(sala.huecos).forEach((pos, i) => {
         marcos.push({ ...pos, x: x + pos.x, sala: sala.id, id: ids[i] ?? null });
       });
       salas.push({ id: sala.id, x, color: J.colorDeSala(c, p, sala.id) });
       x += ANCHO_SALA;
     }
     disposicion = { ancho: x, salas, marcos };
+    const e = escala();
     lienzo.width = x;
     lienzo.height = ALTO;
-    lienzo.style.width = `${x * ESCALA}px`;
-    lienzo.style.height = `${ALTO * ESCALA}px`;
+    lienzo.style.width = `${x * e}px`;
+    lienzo.style.height = `${ALTO * e}px`;
     const nombres = p.salas.map((s) => c.salas.get(s.id).nombre).join(', ');
     lienzo.setAttribute('aria-label', `Vista del museo: vestíbulo${nombres ? `, ${nombres}` : ''}`);
   }
 
+  /** Qué opinan ahora los visitantes: decide sus bocadillos. */
+  function calcularAnimo() {
+    animoPositivo = Math.max(0.15, Math.min(0.9, (J.valoracion(c, p) - 1) / 4));
+    quejas = sugerencias(c, p).map((s) => {
+      const icono = ICONO_QUEJA[s.factor];
+      return typeof icono === 'string' ? icono : icono?.[s.servicio] ?? 'duda';
+    });
+  }
+
   // ── Visitantes ──────────────────────────────────────────────────
 
+  /** Cuánta gente se ve a la vez: pocas personas en un museo pequeño, más (sin agobiar) en uno grande. */
   function cuantosVisitantes() {
-    const v = J.visitantesPorSegundo(c, p);
-    if (v <= 0) return 0;
-    return Math.max(1, Math.min(36, Math.round(2 + 5 * Math.log10(1 + v * 5))));
+    const porHora = J.visitantesPorHora(c, p);
+    if (porHora <= 0) return 0;
+    return Math.max(1, Math.min(30, Math.round(1 + 3 * Math.log10(1 + porHora / 4))));
   }
 
   function nuevoVisitante(enLaPuerta = true) {
+    if (enLaPuerta) soltarMoneda();
     return {
       x: enLaPuerta ? 6 : azar(8, disposicion.ancho - 8),
       y: azar(SUELO + 4, ALTO - 3),
       destino: null,
+      obra: null,
       espera: azar(0, 2),
       velocidad: azar(7, 13),
       piel: elegir(PIELES),
@@ -143,6 +191,7 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco }) {
       paso: 0,
       mira: 1,
       salir: false,
+      bocadillo: null,
     };
   }
 
@@ -155,12 +204,27 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco }) {
     }
     const m = elegir(ocupados);
     v.destino = m.x + m.w / 2 + azar(-3, 3);
+    v.obra = m.id;
+  }
+
+  /** Al pararse ante una obra, a veces dice lo que piensa. */
+  function opinar(v) {
+    if (Math.random() > 0.6) return;
+    let icono;
+    if (Math.random() < animoPositivo || !quejas.length) {
+      const rareza = c.obras.get(v.obra)?.rareza;
+      icono = rareza === 'epica' || rareza === 'legendaria' ? 'asombro' : 'corazon';
+    } else {
+      icono = elegir(quejas.slice(0, 2));
+    }
+    v.bocadillo = { icono, vida: 2.5 };
   }
 
   function moverVisitantes(dt) {
     const objetivo = cuantosVisitantes();
     if (visitantes.length < objetivo && Math.random() < dt * 1.5) visitantes.push(nuevoVisitante());
     visitantes = visitantes.filter((v) => {
+      if (v.bocadillo && (v.bocadillo.vida -= dt) <= 0) v.bocadillo = null;
       if (v.espera > 0) {
         v.espera -= dt;
         return true;
@@ -169,6 +233,7 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco }) {
       const dx = v.destino - v.x;
       if (Math.abs(dx) < 1) {
         if (v.salir) return visitantes.length <= objetivo ? (Object.assign(v, nuevoVisitante()), true) : false;
+        opinar(v);
         v.destino = null;
         v.espera = azar(2, 6);
         v.paso = 0;
@@ -181,6 +246,27 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco }) {
     });
   }
 
+  // ── Partículas: monedas y destellos ──────────────────────────────
+
+  function soltarMoneda() {
+    if (particulas.length > 60) return;
+    particulas.push({ tipo: 'moneda', x: azar(33, 43), y: 36, vy: -10, vida: 1.2, total: 1.2 });
+  }
+
+  function destellos(x, y, w, h, n = 10) {
+    for (let i = 0; i < n; i++) {
+      particulas.push({ tipo: 'destello', x: azar(x - 2, x + w + 2), y: azar(y - 2, y + h + 2), vy: -3, vida: azar(0.5, 1.1), total: 1.1 });
+    }
+  }
+
+  function moverParticulas(dt) {
+    particulas = particulas.filter((q) => {
+      q.vida -= dt;
+      q.y += q.vy * dt;
+      return q.vida > 0;
+    });
+  }
+
   // ── Dibujo ──────────────────────────────────────────────────────
 
   function rect(x, y, w, h, color) {
@@ -188,21 +274,37 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco }) {
     ctx.fillRect(Math.round(x), Math.round(y), w, h);
   }
 
+  function icono(nombre, x, y) {
+    const { color, filas } = ICONOS[nombre];
+    filas.forEach((fila, j) => {
+      for (let i = 0; i < fila.length; i++) if (fila[i] === '1') rect(x + i, y + j, 1, 1, color);
+    });
+  }
+
   function dibujarVestibulo() {
     rect(0, 0, ANCHO_VESTIBULO, SUELO, '#e9dcc3');
     rect(0, 0, ANCHO_VESTIBULO, 7, '#5b4636');
     rect(0, 7, ANCHO_VESTIBULO, 2, '#c8b28e');
     // Puerta de entrada con arco
-    rect(6, 22, 14, SUELO - 22, '#3b2a20');
-    rect(8, 19, 10, 3, '#3b2a20');
-    rect(10, 17, 6, 2, '#3b2a20');
-    rect(8, 24, 10, SUELO - 24, '#87b5d6');
-    rect(12, 24, 1, SUELO - 24, '#3b2a20');
-    // Taquilla
-    rect(28, 40, 20, 12, '#7a2a35');
-    rect(28, 39, 20, 2, '#a8453f');
-    rect(36, 33, 4, 3, '#f1c9a5'); // cabeza
-    rect(35, 36, 6, 4, '#2c4a6b'); // uniforme
+    rect(4, 22, 14, SUELO - 22, '#3b2a20');
+    rect(6, 19, 10, 3, '#3b2a20');
+    rect(8, 17, 6, 2, '#3b2a20');
+    rect(6, 24, 10, SUELO - 24, '#87b5d6');
+    rect(10, 24, 1, SUELO - 24, '#3b2a20');
+    // Buzón de sugerencias: la bandera roja parpadea si hay quejas sin leer
+    rect(BUZON.x, BUZON.y, BUZON.w, BUZON.h - 2, '#2c4a6b');
+    rect(BUZON.x + 1, BUZON.y + 2, BUZON.w - 2, 1, '#10202f');
+    rect(BUZON.x + 2, BUZON.y + BUZON.h - 2, 2, 2, '#5b4636');
+    if (p?.opiniones?.sinLeer > 0 && Math.floor(reloj * 2) % 2 === 0) {
+      rect(BUZON.x + BUZON.w, BUZON.y - 3, 1, 5, '#3d3d3d');
+      rect(BUZON.x + BUZON.w + 1, BUZON.y - 3, 2, 2, '#e0245e');
+    }
+    // Taquilla con su taquillera
+    rect(TAQUILLA.x, 40, TAQUILLA.w, 12, '#7a2a35');
+    rect(TAQUILLA.x, 39, TAQUILLA.w, 2, '#a8453f');
+    rect(36, 33, 4, 3, '#f1c9a5');
+    rect(36, 32, 4, 1, '#2d1b12');
+    rect(35, 36, 6, 4, '#2c4a6b');
     // Cartel
     rect(28, 13, 20, 9, '#6b1d2a');
     rect(29, 14, 18, 7, '#f0c96a');
@@ -213,20 +315,17 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco }) {
   function dibujarSala(sala) {
     const { x, color } = sala;
     rect(x, 0, ANCHO_SALA, SUELO, color);
-    // Textura sutil de la pared
-    for (let i = 0; i < ANCHO_SALA; i += 6) rect(x + i, 10, 1, SUELO - 10, tono(color, -0.06));
+    for (let i = 0; i < ANCHO_SALA; i += 6) rect(x + i, 10, 1, SUELO - 10, tono(color, -0.06)); // textura
     rect(x, 0, ANCHO_SALA, 7, '#3a2c24'); // techo
     rect(x, 7, ANCHO_SALA, 2, tono(color, 0.35)); // moldura
     rect(x, SUELO - 3, ANCHO_SALA, 3, tono(color, -0.35)); // zócalo
-    // Paso entre salas
-    rect(x, 18, 3, SUELO - 18, tono(color, -0.55));
+    rect(x, 18, 3, SUELO - 18, tono(color, -0.55)); // paso entre salas
     rect(x + 1, 16, 1, 2, tono(color, -0.55));
   }
 
   function dibujarMarco(m) {
     const def = m.id ? c.obras.get(m.id) : null;
-    // Foco de luz en el techo
-    rect(m.x + m.w / 2 - 1, 7, 3, 1, '#fff3b0');
+    rect(m.x + m.w / 2 - 1, 7, 3, 1, '#fff3b0'); // foco
     if (!def) {
       ctx.strokeStyle = 'rgba(255,255,255,0.35)';
       ctx.setLineDash([1, 1]);
@@ -234,19 +333,17 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco }) {
       ctx.setLineDash([]);
       return;
     }
-    const tipo = def.tipo ?? 'pintura';
-    if (tipo === 'pintura') {
-      // Halo de luz sobre la pared
-      ctx.fillStyle = 'rgba(255,240,190,0.06)';
+    if ((def.tipo ?? 'pintura') === 'pintura') {
+      ctx.fillStyle = 'rgba(255,240,190,0.06)'; // halo de luz
       ctx.fillRect(m.x - 2, m.y - 3, m.w + 4, m.h + 6);
       rect(m.x + 1, m.y + 1, m.w, m.h, 'rgba(0,0,0,0.35)'); // sombra
       rect(m.x, m.y, m.w, m.h, MARCO[def.rareza]);
       const img = miniatura(def, m.w - 2, m.h - 2);
       if (img) ctx.drawImage(img, m.x + 1, m.y + 1);
       else rect(m.x + 1, m.y + 1, m.w - 2, m.h - 2, '#cbbba0');
-      if (def.rareza === 'legendaria') {
+      if (def.rareza === 'legendaria' && Math.floor(reloj * 1.5) % 2 === 0) {
         rect(m.x - 1, m.y - 1, 1, 1, '#fff6c8');
-        rect(m.x + m.w, m.y - 1, 1, 1, '#fff6c8');
+        rect(m.x + m.w, m.y + m.h, 1, 1, '#fff6c8');
       }
     } else {
       // Escultura u objeto: hornacina iluminada con peana
@@ -266,21 +363,48 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco }) {
       const desfase = (y / 4) % 2 ? 0 : 7;
       for (let x = desfase; x < ancho; x += 14) rect(x, y, 1, 4, '#8a6440');
     }
-    // Alfombra roja en el vestíbulo
-    rect(4, SUELO + 2, 22, ALTO - SUELO - 3, '#8e2b2b');
-    rect(5, SUELO + 3, 20, 1, '#c0504d');
+    rect(2, SUELO + 2, 20, ALTO - SUELO - 3, '#8e2b2b'); // alfombra de la entrada
+    rect(3, SUELO + 3, 18, 1, '#c0504d');
   }
 
   function dibujarVisitante(v) {
     const x = Math.round(v.x);
     const y = Math.round(v.y);
     const zancada = Math.floor(v.paso) % 2;
-    rect(x - 1, y - 9, 3, 1, v.pelo); // pelo
-    rect(x - 1, y - 8, 3, 2, v.piel); // cara
-    rect(x - 2, y - 6, 5, 4, v.ropa); // cuerpo
-    rect(x - 1, y - 2, 1, 2 - zancada, v.pantalon); // piernas
+    rect(x - 1, y - 9, 3, 1, v.pelo);
+    rect(x - 1, y - 8, 3, 2, v.piel);
+    rect(x - 2, y - 6, 5, 4, v.ropa);
+    rect(x - 1, y - 2, 1, 2 - zancada, v.pantalon);
     rect(x + 1, y - 2, 1, 1 + zancada, v.pantalon);
-    rect(x - 2, y, 5, 1, 'rgba(0,0,0,0.18)'); // sombra
+    rect(x - 2, y, 5, 1, 'rgba(0,0,0,0.18)');
+  }
+
+  function dibujarBocadillo(v) {
+    if (!v.bocadillo) return;
+    const x = Math.round(v.x) - 3;
+    const y = Math.round(v.y) - 18;
+    rect(x, y + 1, 7, 5, '#ffffff');
+    rect(x + 1, y, 5, 7, '#ffffff');
+    rect(x + 2, y + 7, 2, 1, '#ffffff'); // pico
+    icono(v.bocadillo.icono, x + 1, y + 1);
+  }
+
+  function dibujarParticulas() {
+    for (const q of particulas) {
+      ctx.globalAlpha = Math.min(1, q.vida / (q.total * 0.5));
+      if (q.tipo === 'moneda') {
+        rect(q.x, q.y, 2, 2, '#e8c45a');
+        rect(q.x, q.y, 1, 1, '#fff6c8');
+      } else {
+        const brillo = Math.floor(q.vida * 8) % 2 ? '#ffffff' : '#f0c96a';
+        rect(q.x, q.y, 1, 1, brillo);
+        rect(q.x - 1, q.y, 1, 1, brillo);
+        rect(q.x + 1, q.y, 1, 1, brillo);
+        rect(q.x, q.y - 1, 1, 1, brillo);
+        rect(q.x, q.y + 1, 1, 1, brillo);
+      }
+    }
+    ctx.globalAlpha = 1;
   }
 
   function dibujar() {
@@ -290,7 +414,10 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco }) {
     disposicion.salas.forEach(dibujarSala);
     disposicion.marcos.forEach(dibujarMarco);
     dibujarSuelo();
-    [...visitantes].sort((a, b) => a.y - b.y).forEach(dibujarVisitante);
+    const ordenados = [...visitantes].sort((a, b) => a.y - b.y);
+    ordenados.forEach(dibujarVisitante);
+    ordenados.forEach(dibujarBocadillo);
+    dibujarParticulas();
   }
 
   // ── Bucle y eventos ─────────────────────────────────────────────
@@ -300,7 +427,9 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco }) {
     const dt = Math.min((ahora - ultimoFrame) / 1000, 0.5);
     if (dt >= 1 / FPS) {
       ultimoFrame = ahora;
+      reloj += dt;
       moverVisitantes(dt);
+      moverParticulas(dt);
       dibujar();
       pendienteDibujo = false;
     } else if (pendienteDibujo) {
@@ -314,38 +443,59 @@ export function crearEscena(contenedor, { alTocarObra, alTocarHueco }) {
     const r = lienzo.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * lienzo.width;
     const y = ((e.clientY - r.top) / r.height) * lienzo.height;
-    const m = disposicion.marcos.find((k) => x >= k.x - 1 && x <= k.x + k.w + 1 && y >= k.y - 1 && y <= k.y + k.h + 1);
+    if (dentro(BUZON, x, y)) return alTocarBuzon();
+    const m = disposicion.marcos.find((k) => dentro(k, x, y));
     if (!m) return;
     if (m.id) alTocarObra(m.id);
     else alTocarHueco(m.sala);
   });
 
   const reducirMovimiento = matchMedia('(prefers-reduced-motion: reduce)');
+  window.addEventListener('resize', () => {
+    if (p) {
+      calcularDisposicion();
+      pendienteDibujo = true;
+      if (!activo) dibujar();
+    }
+  });
 
   return {
-    /** Vuelve a calcular salas y obras tras cualquier cambio en la partida. */
+    /** Vuelve a calcular salas, obras y opiniones tras cualquier cambio en la partida. */
     actualizar(contenido, partida) {
       const salaNueva = p && partida.salas.length > p.salas.length;
       c = contenido;
       p = partida;
       calcularDisposicion();
+      calcularAnimo();
       if (!visitantes.length) {
         visitantes = Array.from({ length: cuantosVisitantes() }, () => nuevoVisitante(false));
       }
       pendienteDibujo = true;
       if (salaNueva) contenedor.scrollTo({ left: contenedor.scrollWidth, behavior: 'smooth' });
-      if (!activo || reducirMovimiento.matches) dibujar();
+      if (!activo) dibujar();
     },
     /** Anima solo mientras se ve (pestaña Museo y app en primer plano). */
     activar(si) {
-      if (si === activo) return;
-      activo = si && !reducirMovimiento.matches;
+      const quiere = si && !reducirMovimiento.matches;
+      if (quiere === activo) return;
+      activo = quiere;
       if (activo) {
         ultimoFrame = performance.now();
         requestAnimationFrame(bucle);
       } else if (c) {
         dibujar();
       }
+    },
+    /** Destellos sobre una obra (al comprarla, colgarla o mejorarla) o sobre una sala entera. */
+    celebrar({ obra, sala }) {
+      if (obra) {
+        const m = disposicion.marcos.find((k) => k.id === obra);
+        if (m) destellos(m.x, m.y, m.w, m.h);
+      } else if (sala) {
+        const s = disposicion.salas.find((k) => k.id === sala);
+        if (s) destellos(s.x, 10, ANCHO_SALA, SUELO - 14, 30);
+      }
+      pendienteDibujo = true;
     },
   };
 }

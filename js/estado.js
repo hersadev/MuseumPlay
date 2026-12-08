@@ -46,6 +46,7 @@ export function partidaNueva(ahora = new Date(), { entradasIniciales = 0 } = {})
     obras: {},
     mejoras: { guias: 0, cafeteria: 0, tienda: 0, audioguias: [] },
     estadisticas: { visitantes: 0, entradasGanadas: Gran.CERO },
+    opiniones: { resenas: [], sinLeer: 0, visitantesDesdeResena: 0 },
     restauraciones: [],
     visitantesPorPais: {},
     sedes: { actual: null, completadas: [] },
@@ -84,7 +85,7 @@ export function hidratar(datos) {
   const base = partidaNueva();
   const p = { ...base, ...datos };
   // Los objetos anidados también se completan, por si les faltan campos.
-  for (const clave of ['museo', 'mejoras', 'estadisticas', 'sedes', 'racha']) {
+  for (const clave of ['museo', 'mejoras', 'estadisticas', 'opiniones', 'sedes', 'racha']) {
     p[clave] = { ...base[clave], ...(datos[clave] ?? {}) };
   }
   p.entradas = Gran.de(p.entradas ?? 0);

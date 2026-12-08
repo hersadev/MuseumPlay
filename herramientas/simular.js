@@ -3,7 +3,7 @@
 //   npm run simular                 → 30 días, 10 min de juego al día
 //   npm run simular -- 60 5         → 60 días, 5 min al día
 //
-// El jugador es voraz: compra siempre lo que más ingresos por segundo da por cada entrada
+// El jugador es voraz: compra siempre lo que más ingresos por hora da por cada entrada
 // que cuesta, y si no le llega, espera a poder pagarlo. Al volver cobra la ausencia (con tope).
 
 import { readFileSync } from 'node:fs';
@@ -19,7 +19,6 @@ const c = J.crearContenido({ obras: leer('obras.json'), salas: leer('salas.json'
 
 const dias = Number(process.argv[2] ?? 30);
 const minutosAlDia = Number(process.argv[3] ?? 10);
-const CLICS_POR_SEGUNDO = 1;
 const HORAS_FUERA = 24;
 
 const p = partidaNueva(new Date(0), { entradasIniciales: c.eq.entradasIniciales });
@@ -31,12 +30,12 @@ const clonar = (x) => ({
   estadisticas: { visitantes: 0, entradasGanadas: Gran.CERO },
 });
 
-/** Ganancia de ingresos/s de aplicar una acción (sobre una copia con fondos infinitos). */
+/** Ganancia de ingresos/h de aplicar una acción (sobre una copia con fondos infinitos). */
 function ganancia(accion) {
   const copia = clonar(p);
-  const antes = J.ingresosPorSegundo(c, copia);
+  const antes = J.ingresosPorHora(c, copia);
   accion(copia);
-  return J.ingresosPorSegundo(c, copia) - antes;
+  return J.ingresosPorHora(c, copia) - antes;
 }
 
 function opciones() {
@@ -113,10 +112,12 @@ const resumen = () => {
   }
   return [
     `${formatear(p.entradas).padStart(14)} entr.`,
-    `${formatear(J.ingresosPorSegundo(c, p), { decimales: 1 }).padStart(11)}/s`,
+    `${formatear(J.visitantesPorHora(c, p), { decimales: 1 }).padStart(9)} visit./h`,
+    `${formatear(J.ingresosPorHora(c, p), { decimales: 1 }).padStart(9)} entr./h`,
+    `${J.valoracion(c, p).toFixed(1)}★`,
     `salas ${p.salas.length}`,
     `obras ${Object.keys(p.obras).length} (${Object.entries(porRareza).map(([r, n]) => `${r[0]}${n}`).join(' ')})`,
-    `recupera ${(() => { const o = opciones()[0]; return o ? `${(1 / o.rinde / 3600).toFixed(1)} h` : '—'; })()}`,
+    `recupera ${(() => { const o = opciones()[0]; return o ? `${(1 / o.rinde).toFixed(1)} h` : '—'; })()}`,
     `guías ${p.mejoras.guias} café ${p.mejoras.cafeteria} tienda ${p.mejoras.tienda} audio ${p.mejoras.audioguias.length}`,
   ].join(' · ');
 };
@@ -125,8 +126,7 @@ console.log(`Simulación: ${dias} días, ${minutosAlDia} min al día, ${c.listaO
 for (let dia = 1; dia <= dias; dia++) {
   for (let s = 0; s < minutosAlDia * 60; s++) {
     J.avanzar(c, p, 1);
-    for (let k = 0; k < CLICS_POR_SEGUNDO; k++) J.venderEntrada(c, p);
-    if (s % 15 === 0) comprarLoQuePuedas();
+    if (s % 60 === 0) comprarLoQuePuedas();
   }
   J.avanzar(c, p, Math.min(HORAS_FUERA, c.eq.ausenciaMaximaHoras) * 3600);
   comprarLoQuePuedas();
