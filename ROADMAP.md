@@ -107,6 +107,22 @@ No a todos les gusta lo mismo, y lo dicen:
 - **Hojas de sugerencias:** lo que más se echa en falta, con un acceso directo a cómo arreglarlo.
 - **En la escena:** bocadillos sobre los visitantes (♥, !, ☕, ☹) y un buzón en el vestíbulo que avisa de quejas nuevas.
 
+### El dinamizador cultural
+
+De vez en cuando (cada 12–36 h, y la primera vez a los pocos minutos de tener 3 obras expuestas) aparece el dinamizador en el vestíbulo con una propuesta:
+
+- **Un evento de unos días** del catálogo de `data/eventos.json` (noche de los museos, taller infantil, instalación de arte contemporáneo, rodaje de una película…). Cada uno tiene su duración, su efecto máximo y su tendencia a gustar.
+- **El préstamo de una obra** del catálogo que aún no tienes, que se cuelga en el vestíbulo mientras dura. Cuanto más rara, más efecto y más probable que guste.
+
+El jugador decide:
+
+- **Aceptar o no:** decir «ahora no» no cuesta nada; la propuesta espera 24 h y luego se va.
+- **La acogida es una apuesta:** el dinamizador da su opinión («lo veo clarísimo», «es arriesgado»), pero no es segura. Mientras dura, el evento suma o resta visitantes según cómo lo reciba el público. Se sabe al cabo de una hora, aunque antes ya lo delatan los bocadillos y el libro de visitas.
+- **Cancelar a medias:** si no cuaja, se puede quitar. El efecto termina en el acto, pero cuesta 3 puntos de prestigio.
+- **Al terminar:** si ha gustado, da de 1 a 5 puntos de prestigio; si no ha cuajado, quita 1.
+
+**Prestigio:** cada punto suma un 1 % de visitantes (y si es negativo, los resta, hasta un −20 %). Más adelante decidirá también la mezcla de visitantes de otros países.
+
 ### Visitantes de todo el mundo (mecánica)
 
 - Cada visitante tiene un **país de origen**. La mezcla depende del prestigio del museo y de la sede actual.
@@ -163,6 +179,7 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 - [x] Valoración del museo (1–5 ★) según huecos llenos, ambientación, servicios, variedad y obras maestras; multiplica los visitantes (×0,7 a ×1,3)
 - [x] Libro de visitas con reseñas positivas y negativas, y hojas de sugerencias que llevan a la solución
 - [x] Ritmo realista: visitantes por hora según las obras expuestas, sin taquilla manual (no es un *clicker*), y equilibrio rehecho con `npm run simular`
+- [x] Dinamizador cultural: propuestas aleatorias de eventos y préstamos de obras con acogida incierta, prestigio que sube o baja, y opción de rechazar o cancelar (14 eventos en `data/eventos.json`)
 - [ ] Una semana jugando a diario sin perder la partida (condición para cerrar la fase)
 
 **Fase 2 · Jugadores y sincronización**
@@ -263,12 +280,21 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
   "visitantesPorPais": { "ES": 15230, "FR": 812 },
   "sedes": { "actual": "madrid", "completadas": [] },
   "fundacion": null,
+  "opiniones": { "resenas": [], "sinLeer": 0, "visitantesDesdeResena": 2.4 },
+  "prestigio": 4,
+  "programacion": {
+    "proximaVisita": null,
+    "propuesta": null,
+    "actual": { "tipo": "evento", "id": "taller-infantil", "inicio": "2026-12-08T15:00:00Z", "fin": "2026-12-12T15:00:00Z", "acogida": 0.42, "amplitud": 0.25 },
+    "historial": [{ "tipo": "prestamo", "id": "prestamo", "obra": "las-meninas", "resultado": "exito", "prestigio": 4, "fin": "2026-12-05T10:00:00Z" }]
+  },
   "racha": { "dias": 12, "ultimoDia": "2026-12-08" },
   "logros": ["primer-dia"]
 }
 ```
 
 - `salas` son las salas abiertas, en el orden del recorrido que elige el jugador.
+- `programacion.actual.acogida` (de −1 a 1) se decide al aceptar la propuesta y no se muestra hasta pasada una hora.
 - En `obras`, `sala: null` significa que la obra está en el almacén y no atrae visitantes.
 - Los números que pueden crecer sin límite (`entradas`, `entradasGanadas`) se guardan como mantisa y exponente.
 
@@ -290,6 +316,8 @@ MuseumPlay/
 │   ├── numeros.js       # números grandes y formato
 │   ├── juego.js         # reglas del juego (funciones puras)
 │   ├── exportar.js      # copia de seguridad en texto
+│   ├── opiniones.js     # reseñas del libro de visitas y hojas de sugerencias
+│   ├── dinamizador.js   # propuestas, eventos, préstamos y prestigio
 │   ├── i18n.js          # textos de la interfaz
 │   ├── sync.js          # login, load y save contra Apps Script (fase 2)
 │   └── ui/              # pantallas: interfaz.js (controlador), vistas.js (plantillas)
