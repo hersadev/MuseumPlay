@@ -27,16 +27,25 @@ export class ErrorPartida extends Error {
   }
 }
 
-export function partidaNueva(ahora = new Date()) {
+/**
+ * Formato de la partida (v1):
+ *   museo.nombre                 nombre que elige el jugador
+ *   salas: [{ id, huecos, color }] salas abiertas, en el orden del recorrido que elige el jugador
+ *   obras: { [id]: { nivel, sala } } obras adquiridas; sala = null si están en el almacén
+ *   mejoras.guias|cafeteria|tienda niveles; mejoras.audioguias = idiomas comprados
+ */
+export function partidaNueva(ahora = new Date(), { entradasIniciales = 0 } = {}) {
   const iso = ahora.toISOString();
   return {
     v: VERSION_GUARDADO,
     creada: iso,
     ultimoTick: iso,
-    entradas: Gran.CERO,
+    museo: { nombre: 'Mi Museo' },
+    entradas: Gran.de(entradasIniciales),
     salas: [],
     obras: {},
-    mejoras: {},
+    mejoras: { guias: 0, cafeteria: 0, tienda: 0, audioguias: [] },
+    estadisticas: { visitantes: 0, entradasGanadas: Gran.CERO },
     restauraciones: [],
     visitantesPorPais: {},
     sedes: { actual: null, completadas: [] },
@@ -72,8 +81,14 @@ export function migrar(datos) {
 
 /** Convierte el JSON plano en objetos de juego (números grandes) y rellena campos que falten. */
 export function hidratar(datos) {
-  const p = { ...partidaNueva(), ...datos };
+  const base = partidaNueva();
+  const p = { ...base, ...datos };
+  // Los objetos anidados también se completan, por si les faltan campos.
+  for (const clave of ['museo', 'mejoras', 'estadisticas', 'sedes', 'racha']) {
+    p[clave] = { ...base[clave], ...(datos[clave] ?? {}) };
+  }
   p.entradas = Gran.de(p.entradas ?? 0);
+  p.estadisticas.entradasGanadas = Gran.de(p.estadisticas.entradasGanadas ?? 0);
   return p;
 }
 

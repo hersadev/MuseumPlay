@@ -1,0 +1,42 @@
+[
+  {
+    "id": "antiguedad",
+    "nombre": "Antigüedad e Hispania romana",
+    "corto": "Antigüedad",
+    "periodo": "Hasta el siglo V",
+    "descripcion": "Íberos, celtíberos, tartesios y la Hispania de Roma: damas, tesoros y mosaicos.",
+    "color": "#8a5a3b"
+  },
+  {
+    "id": "medieval",
+    "nombre": "Al-Ándalus y Medieval",
+    "corto": "Medieval",
+    "periodo": "Siglos VI–XV",
+    "descripcion": "Coronas visigodas, marfiles de Córdoba, pinturas románicas y los primeros retablos.",
+    "color": "#2f5d50"
+  },
+  {
+    "id": "renacimiento",
+    "nombre": "Renacimiento",
+    "corto": "Renacimiento",
+    "periodo": "Siglo XVI",
+    "descripcion": "El Greco, Tiziano, El Bosco y los grandes maestros que coleccionaron los reyes de España.",
+    "color": "#2c4a6b"
+  },
+  {
+    "id": "siglo-de-oro",
+    "nombre": "Siglo de Oro",
+    "corto": "Siglo de Oro",
+    "periodo": "Siglo XVII",
+    "descripcion": "Velázquez, Murillo, Zurbarán, Ribera y la imaginería barroca.",
+    "color": "#7a2a35"
+  },
+  {
+    "id": "siglos-xviii-xix",
+    "nombre": "Siglos XVIII y XIX",
+    "corto": "XVIII–XIX",
+    "periodo": "1700–1900",
+    "descripcion": "De Goya a Sorolla: la corte ilustrada, la pintura de historia y la luz del Mediterráneo.",
+    "color": "#9a7419"
+  }
+]

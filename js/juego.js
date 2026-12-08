@@ -1,0 +1,252 @@
+// Reglas del juego. Funciones puras sobre (contenido, partida): no tocan el DOM ni el almacenamiento.
+// Los números de la economía viven en data/equilibrio.json.
+//
+// Las acciones modifican la partida y devuelven { ok: true } o { ok: false, motivo }.
+
+import { Gran } from './numeros.js';
+
+/** Prepara el contenido cargado de data/ para consultarlo rápido. */
+export function crearContenido({ obras, salas, equilibrio }) {
+  return {
+    obras: new Map(obras.map((o) => [o.id, o])),
+    listaObras: obras,
+    salas: new Map(salas.map((s) => [s.id, s])),
+    listaSalas: salas,
+    eq: equilibrio,
+  };
+}
+
+const exponencial = (base, crecimiento, n) => Gran.de(base).por(Gran.de(crecimiento).elevado(n));
+const fallo = (motivo) => ({ ok: false, motivo });
+const BIEN = Object.freeze({ ok: true });
+
+function pagar(p, coste) {
+  if (p.entradas.menorQue(coste)) return false;
+  p.entradas = p.entradas.menos(coste);
+  return true;
+}
+
+// ── Consultas ─────────────────────────────────────────────────────────
+
+export const salaDeLaPartida = (p, salaId) => p.salas.find((s) => s.id === salaId);
+export const tieneObra = (p, id) => Object.hasOwn(p.obras, id);
+
+export function obrasEnSala(p, salaId) {
+  return Object.keys(p.obras).filter((id) => p.obras[id].sala === salaId);
+}
+
+export function obrasEnAlmacen(p) {
+  return obrasEnSala(p, null);
+}
+
+export function huecosLibres(p, salaId) {
+  const sala = salaDeLaPartida(p, salaId);
+  return sala ? sala.huecos - obrasEnSala(p, salaId).length : 0;
+}
+
+/** Visitantes por segundo que atrae una obra si estuviera en salaId (null = almacén). */
+export function atractivoEn(c, p, id, salaId) {
+  const def = c.obras.get(id);
+  const estado = p.obras[id];
+  if (!def || !estado || !salaId) return 0;
+  const { efecto, cadaHito, multiplicadorHito } = c.eq.nivelObra;
+  const porNivel = 1 + efecto * (estado.nivel - 1);
+  let a = c.eq.rarezas[def.rareza].atractivo * porNivel * multiplicadorHito ** Math.floor(estado.nivel / cadaHito);
+  if (salaId === def.sala) a *= c.eq.ambientacion;
+  return a;
+}
+
+export const atractivoObra = (c, p, id) => atractivoEn(c, p, id, p.obras[id]?.sala ?? null);
+
+export function multiplicadorVisitantes(c, p) {
+  const { guias, audioguias } = c.eq.mejoras;
+  return (1 + guias.efecto * p.mejoras.guias) * (1 + audioguias.efecto * p.mejoras.audioguias.length);
+}
+
+/** Visitantes por segundo antes de mejoras, sumando las obras expuestas. */
+export function atractivoTotal(c, p) {
+  let total = 0;
+  for (const id of Object.keys(p.obras)) total += atractivoObra(c, p, id);
+  return total;
+}
+
+export const visitantesPorSegundo = (c, p) => atractivoTotal(c, p) * multiplicadorVisitantes(c, p);
+
+export function ingresoPorVisitante(c, p) {
+  const { cafeteria, tienda } = c.eq.mejoras;
+  const expuestas = Object.values(p.obras).filter((o) => o.sala).length;
+  const base = c.eq.precioEntrada + cafeteria.efecto * p.mejoras.cafeteria;
+  return base * (1 + tienda.efecto * p.mejoras.tienda * expuestas);
+}
+
+export const ingresosPorSegundo = (c, p) => visitantesPorSegundo(c, p) * ingresoPorVisitante(c, p);
+
+// ── Tiempo ────────────────────────────────────────────────────────────
+
+/** Hace avanzar el museo. Devuelve lo ganado. */
+export function avanzar(c, p, segundos) {
+  if (!(segundos > 0)) return { visitantes: 0, entradas: Gran.CERO };
+  const visitantes = visitantesPorSegundo(c, p) * segundos;
+  const entradas = Gran.de(visitantes * ingresoPorVisitante(c, p));
+  p.entradas = p.entradas.mas(entradas);
+  p.estadisticas.visitantes += visitantes;
+  p.estadisticas.entradasGanadas = p.estadisticas.entradasGanadas.mas(entradas);
+  return { visitantes, entradas };
+}
+
+/**
+ * Segundos que cuentan desde el último tick, con el tope de ausencia.
+ * Si el reloj del dispositivo ha ido hacia atrás, no cuenta nada.
+ */
+export function segundosAusente(c, p, ahora = Date.now()) {
+  const desde = Date.parse(p.ultimoTick);
+  if (Number.isNaN(desde)) return { contados: 0, reales: 0 };
+  const reales = Math.max(0, (ahora - desde) / 1000);
+  return { contados: Math.min(reales, c.eq.ausenciaMaximaHoras * 3600), reales };
+}
+
+// ── Obras ─────────────────────────────────────────────────────────────
+
+export function costeAdquirir(c, p, id) {
+  const def = c.obras.get(id);
+  const r = c.eq.rarezas[def.rareza];
+  const yaTiene = Object.keys(p.obras).filter((o) => c.obras.get(o)?.rareza === def.rareza).length;
+  return exponencial(r.coste, r.crecimiento, yaTiene);
+}
+
+/** Compra una obra. Si su sala de época está abierta y tiene sitio, se cuelga allí; si no, al almacén. */
+export function adquirir(c, p, id) {
+  const def = c.obras.get(id);
+  if (!def) return fallo('no_existe');
+  if (tieneObra(p, id)) return fallo('ya_la_tienes');
+  if (!pagar(p, costeAdquirir(c, p, id))) return fallo('sin_entradas');
+  const sala = huecosLibres(p, def.sala) > 0 ? def.sala : null;
+  p.obras[id] = { nivel: 1, sala };
+  return { ok: true, sala };
+}
+
+export function costeMejorarObra(c, p, id) {
+  const def = c.obras.get(id);
+  const { costeRelativo, crecimiento } = c.eq.nivelObra;
+  return exponencial(c.eq.rarezas[def.rareza].coste * costeRelativo, crecimiento, p.obras[id].nivel - 1);
+}
+
+export function mejorarObra(c, p, id) {
+  if (!tieneObra(p, id)) return fallo('no_la_tienes');
+  if (!pagar(p, costeMejorarObra(c, p, id))) return fallo('sin_entradas');
+  p.obras[id].nivel += 1;
+  return BIEN;
+}
+
+export function exponer(p, id, salaId) {
+  if (!tieneObra(p, id)) return fallo('no_la_tienes');
+  if (!salaDeLaPartida(p, salaId)) return fallo('sala_cerrada');
+  if (p.obras[id].sala === salaId) return BIEN;
+  if (huecosLibres(p, salaId) <= 0) return fallo('sala_llena');
+  p.obras[id].sala = salaId;
+  return BIEN;
+}
+
+export function retirar(p, id) {
+  if (!tieneObra(p, id)) return fallo('no_la_tienes');
+  p.obras[id].sala = null;
+  return BIEN;
+}
+
+// ── Salas ─────────────────────────────────────────────────────────────
+
+/** Abrir una sala cuesta lo mismo sea cual sea: depende de cuántas tengas ya. */
+export function costeAbrirSala(c, p) {
+  const coste = c.eq.salas.costesApertura[p.salas.length];
+  return coste === undefined ? null : Gran.de(coste);
+}
+
+export function abrirSala(c, p, salaId) {
+  if (!c.salas.has(salaId)) return fallo('no_existe');
+  if (salaDeLaPartida(p, salaId)) return fallo('ya_abierta');
+  const coste = costeAbrirSala(c, p);
+  if (!coste) return fallo('no_existe');
+  if (!pagar(p, coste)) return fallo('sin_entradas');
+  p.salas.push({ id: salaId, huecos: c.eq.salas.huecosIniciales, color: null });
+  // Las obras de esa época que esperaban en el almacén se cuelgan solas mientras quepan.
+  for (const id of obrasEnAlmacen(p)) {
+    if (c.obras.get(id)?.sala === salaId && huecosLibres(p, salaId) > 0) p.obras[id].sala = salaId;
+  }
+  return BIEN;
+}
+
+export function costeAmpliarSala(c, p, salaId) {
+  const sala = salaDeLaPartida(p, salaId);
+  if (!sala || sala.huecos >= c.eq.salas.huecosMaximos) return null;
+  const { costeAmpliar, crecimientoAmpliar, huecosIniciales } = c.eq.salas;
+  return exponencial(costeAmpliar, crecimientoAmpliar, sala.huecos - huecosIniciales);
+}
+
+export function ampliarSala(c, p, salaId) {
+  const coste = costeAmpliarSala(c, p, salaId);
+  if (!coste) return fallo('sala_al_maximo');
+  if (!pagar(p, coste)) return fallo('sin_entradas');
+  salaDeLaPartida(p, salaId).huecos += 1;
+  return BIEN;
+}
+
+/** Cambia el orden de las salas en el recorrido. delta = -1 (subir) o +1 (bajar). */
+export function moverSala(p, salaId, delta) {
+  const i = p.salas.findIndex((s) => s.id === salaId);
+  const j = i + delta;
+  if (i < 0 || j < 0 || j >= p.salas.length) return fallo('fuera_de_rango');
+  [p.salas[i], p.salas[j]] = [p.salas[j], p.salas[i]];
+  return BIEN;
+}
+
+export function pintarSala(c, p, salaId, color) {
+  const sala = salaDeLaPartida(p, salaId);
+  if (!sala) return fallo('sala_cerrada');
+  if (color !== null && !c.eq.colores.includes(color)) return fallo('color_no_valido');
+  sala.color = color;
+  return BIEN;
+}
+
+export const colorDeSala = (c, p, salaId) => salaDeLaPartida(p, salaId)?.color ?? c.salas.get(salaId)?.color;
+
+// ── Mejoras del museo ─────────────────────────────────────────────────
+
+export function siguienteIdioma(c, p) {
+  return c.eq.mejoras.audioguias.idiomas.find((i) => !p.mejoras.audioguias.includes(i.id)) ?? null;
+}
+
+export function costeMejora(c, p, tipo) {
+  if (tipo === 'audioguias') {
+    const idioma = siguienteIdioma(c, p);
+    return idioma ? Gran.de(idioma.coste) : null;
+  }
+  const m = c.eq.mejoras[tipo];
+  return m ? exponencial(m.coste, m.crecimiento, p.mejoras[tipo]) : null;
+}
+
+export function comprarMejora(c, p, tipo) {
+  const coste = costeMejora(c, p, tipo);
+  if (!coste) return fallo('al_maximo');
+  if (!pagar(p, coste)) return fallo('sin_entradas');
+  if (tipo === 'audioguias') p.mejoras.audioguias.push(siguienteIdioma(c, p).id);
+  else p.mejoras[tipo] += 1;
+  return BIEN;
+}
+
+// ── Otros ─────────────────────────────────────────────────────────────
+
+/** Un visitante atendido a mano: lo que paga uno cualquiera. */
+export function venderEntrada(c, p) {
+  const ingreso = Gran.de(ingresoPorVisitante(c, p));
+  p.entradas = p.entradas.mas(ingreso);
+  p.estadisticas.visitantes += 1;
+  p.estadisticas.entradasGanadas = p.estadisticas.entradasGanadas.mas(ingreso);
+  return ingreso;
+}
+
+export function renombrarMuseo(p, nombre) {
+  const limpio = String(nombre ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (!limpio) return fallo('nombre_vacio');
+  p.museo.nombre = limpio;
+  return BIEN;
+}
