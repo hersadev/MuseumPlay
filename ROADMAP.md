@@ -102,10 +102,11 @@ Esto no es un *clicker*: el dinero no sale de tocar un botón, sino de los visit
 
 El museo vive en la hora real del dispositivo.
 
-- **Horario a elegir:** hora de apertura y de cierre (al menos 4 h seguidas) y días de cierre. De inicio, de 10:00 a 20:00 con cierre los lunes, como muchos museos españoles. Se cambia en Mejoras y se aplica al momento.
+- **Horario a elegir, día a día:** cada día de la semana abre o cierra y tiene su propia hora de apertura y de cierre (al menos 4 h seguidas), por ejemplo hasta las 22:00 los jueves y solo por la mañana los domingos. De inicio, de 10:00 a 20:00 con cierre los lunes, como muchos museos españoles. Se cambia en Mejoras, se aplica al momento y un botón copia el horario de un día a todos los días abiertos.
+- **Jornada de inauguración:** las primeras 24 h tras abrir el museo no hay horario y viene gente a cualquier hora (al menos el 80 % de una hora normal, también de noche), con banderines en la escena. Así quien empieza a jugar de noche no se encuentra el museo cerrado.
 - **Fuera de horario no entra nadie,** pero la escena sigue viva: luces apagadas, la taquilla vacía y el vigilante haciendo la ronda con su linterna. La cabecera dice cuándo vuelve a abrir.
 - **El personal cuesta por hora abierta,** venga mucha o poca gente: un 20 % de lo que ingresaría el museo en una hora normal (sin contar valoración, prestigio ni eventos), así que crece con él. Abrir los 7 días obliga a contratar un turno más (+40 %). Abrir a horas con poca gente apenas compensa, y de madrugada se pierde dinero (las entradas nunca bajan de cero).
-- **Quejas por el horario:** es un factor más de la valoración (peso 0,1). Cuenta sobre todo abrir el fin de semana y, en menor medida, abrir al menos 8 h al día. Si cierras el sábado o el domingo llegan quejas al buzón («Vine el sábado y estaba cerrado»).
+- **Quejas por el horario:** es un factor más de la valoración (peso 0,1). Cuenta sobre todo abrir el fin de semana y, en menor medida, abrir de media al menos 8 h cada día que abre. Si cierras el sábado o el domingo llegan quejas al buzón («Vine el sábado y estaba cerrado»).
 - **Ausencias:** se cobran solo las horas en que el museo estuvo abierto, con la afluencia de cada hora. El tope pasa de 8 h a las últimas 24 h de reloj, es decir, un día completo de apertura.
 - **Afluencia según la hora:** poca gente a primera hora y de noche, un pico a mediodía y más por la tarde (17–19 h). Según el día, hay menos los lunes y entre semana y más el fin de semana (sábado ×1,4). Con el horario inicial, la hora media abierta ronda la afluencia 1, así que el equilibrio apenas cambia (unos 4.200 visitantes/h en una hora normal el día 30).
 - **Quién viene:** entre semana por la mañana, grupos escolares (salvo en julio y agosto); por la tarde, sobre todo adultos; el fin de semana, familias y turistas.
@@ -197,6 +198,8 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 - [x] Estadísticas del museo (ritmo actual, de dónde salen los visitantes, colección e historia): panel lateral fijo en pantallas anchas y botón 📊 en la barra del móvil
 - [x] Pantallas anchas a tres columnas: estadísticas a la izquierda, el museo en el centro y las opiniones de los visitantes (nota, factores, buzón y libro de visitas) a la derecha
 - [x] Horario de apertura y cierre elegido por el jugador (de inicio, 10:00–20:00 con cierre los lunes): fuera de horario no entra nadie y la escena se queda a oscuras con el vigilante de ronda; el personal cuesta por hora abierta (+40 % si abre los 7 días); cerrar en fin de semana trae quejas; la ausencia cobra las horas abiertas de las últimas 24 h
+- [x] Jornada de inauguración: las primeras 24 h el museo abre sin horario y viene gente a cualquier hora
+- [x] Horario distinto para cada día de la semana (abrir o cerrar, y hora de apertura y de cierre de cada día), con un botón para copiar el de un día a los demás
 - [x] Afluencia según la hora y el día (poca a primera hora, más por la tarde y el fin de semana), con escolares entre semana por la mañana y familias y turistas el fin de semana; la escena lo refleja con más gente en hora punta, grupos y luz de día o de noche en las ventanas
 - [ ] Una semana jugando a diario sin perder la partida (condición para cerrar la fase)
 
@@ -279,12 +282,23 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 
 ```json
 {
-  "v": 2,
+  "v": 3,
   "creada": "2026-12-08T15:00:00Z",
   "ultimoTick": "2026-12-08T15:40:00Z",
   "entradas": { "m": 1.25, "e": 6 },
   "museo": { "nombre": "Museo de la Ribera" },
-  "horario": { "abre": 10, "cierra": 20, "cerrado": [1] },
+  "horario": {
+    "dias": [
+      { "abre": 10, "cierra": 14 },
+      null,
+      { "abre": 10, "cierra": 20 },
+      { "abre": 10, "cierra": 20 },
+      { "abre": 10, "cierra": 22 },
+      { "abre": 10, "cierra": 20 },
+      { "abre": 10, "cierra": 20 }
+    ]
+  },
+  "inauguracion": "2026-12-09T15:00:00Z",
   "salas": [
     { "id": "siglo-de-oro", "huecos": 4, "color": null },
     { "id": "antiguedad", "huecos": 3, "color": "#2c4a6b" }
@@ -312,7 +326,8 @@ Cada fase se da por cerrada cuando cumple su condición para avanzar.
 }
 ```
 
-- `horario`: hora de apertura y de cierre (0–24) y días que cierra, numerados como en JavaScript (0 = domingo, 1 = lunes… 6 = sábado). La versión 2 de la partida lo añade; las partidas de la versión 1 se migran con el horario inicial.
+- `horario.dias`: el horario de cada día de la semana, numerados como en JavaScript (0 = domingo, 1 = lunes… 6 = sábado). Cada día es `{ abre, cierra }` (horas de 0 a 24) o `null` si cierra. La versión 2 añadió un horario igual para todos los días; la 3 lo pasa a uno por día, y las partidas antiguas se migran solas.
+- `inauguracion`: cuándo termina la jornada de inauguración (`null` en las partidas anteriores a ella).
 - `salas` son las salas abiertas, en el orden del recorrido que elige el jugador.
 - `programacion.actual.acogida` (de −1 a 1) se decide al aceptar la propuesta y no se muestra hasta pasada una hora.
 - En `obras`, `sala: null` significa que la obra está en el almacén y no atrae visitantes.
